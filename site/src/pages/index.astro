@@ -1,0 +1,199 @@
+---
+import Layout from '../layouts/Layout.astro'
+import Icon from '../components/Icon.astro'
+import Canvas from '../components/Canvas.astro'
+import Features from '../components/Features.astro'
+import { downloads } from '../config'
+---
+
+<Layout
+  title="Workmat — One canvas for you and your agents"
+  description="An open-source desktop canvas for macOS and Windows. Review live HTML, images, and slide decks. Pin feedback for any MCP agent."
+>
+  <div class="intro">
+    <section class="hero wrap">
+      <h1>
+        One canvas for you
+        <br />
+        and{' '}
+        <span>
+          your agents.
+          <svg viewBox="0 0 440 24" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M4 19Q174 -10 431 14Q438 16 434 18Q219 3 8 24Q0 24 4 19Z" fill="currentColor" />
+          </svg>
+        </span>
+      </h1>
+      <p>
+        Workmat is an open-source desktop canvas to prototype, review, and refine designs with any MCP agent.
+      </p>
+      <div class="downloads">
+        {downloads.map(({ platform, url, setup, icon }, i) => (
+          <a class:list={['button', { primary: !i }]} href={url || setup}>
+            <Icon name={icon} fill /> Download for {platform}
+          </a>
+        ))}
+      </div>
+      {['Claude Code', 'Codex'].map((name) => (
+        <div class="agent" aria-hidden="true">
+          <svg width="36" height="38" viewBox="0 0 36 38">
+            <path
+              d="M3 5Q2 1 6 3L32 16Q36 19 31 20L20 22L14 33Q12 37 10 32Z"
+              fill="currentColor"
+              stroke="white"
+              stroke-width="2.4"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>{name}</span>
+        </div>
+      ))}
+    </section>
+    <Canvas />
+  </div>
+  <Features />
+</Layout>
+
+<style>
+  .intro {
+    position: relative;
+    isolation: isolate;
+  }
+  .intro::before,
+  .intro::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .intro::before {
+    background: radial-gradient(ellipse 72% 42% at 50% 55%, #c9f1d9 5%, transparent 100%);
+  }
+  .intro::after {
+    background: radial-gradient(#aec4b7 1px, transparent 1.2px) center top / 22px 22px;
+    mask-image:
+      linear-gradient(transparent, #0009 23%, #000b 59%, transparent 99%),
+      radial-gradient(ellipse 42% 37% at 50% 10%, transparent 48%, black 100%);
+    mask-composite: intersect;
+  }
+  .hero {
+    position: relative;
+    text-align: center;
+    padding: clamp(36px, 3.6vw, 60px) 0 48px;
+  }
+  h1 {
+    font-size: clamp(48px, 6vw, 84px);
+    line-height: 1.02;
+    letter-spacing: -0.065em;
+    font-weight: 665;
+  }
+  h1 span {
+    position: relative;
+    color: var(--pine);
+  }
+  h1 svg {
+    position: absolute;
+    width: 98%;
+    height: 0.21em;
+    left: 2%;
+    bottom: -0.215em;
+  }
+  .hero p {
+    max-width: 590px;
+    margin: 34px auto 26px;
+    font-size: clamp(18px, 1.52vw, 21px);
+    line-height: 1.48;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+  .downloads {
+    display: flex;
+    gap: 14px;
+    justify-content: center;
+  }
+  .agent {
+    position: absolute;
+    top: 43%;
+    left: 6%;
+    color: #e36b3d;
+    display: grid;
+    justify-items: end;
+    transform: rotate(-7deg);
+    filter: drop-shadow(0 3px 3px #21352b15);
+    animation: float 7s ease-in-out infinite alternate;
+  }
+  .agent svg {
+    transform: translate(21px, 4px) scaleX(-1);
+  }
+  .agent span {
+    font-size: 15px;
+    line-height: 1;
+    font-weight: 570;
+    padding: 10px 15px;
+    background: #c84c22;
+    color: white;
+    border-radius: 20px 4px 20px 20px;
+  }
+  .agent:last-child {
+    top: 27%;
+    left: auto;
+    right: 8%;
+    justify-items: start;
+    color: #5865e9;
+    transform: rotate(7deg);
+    animation-delay: -4s;
+  }
+  .agent:last-child svg {
+    transform: translate(-21px, 4px);
+  }
+  .agent:last-child span {
+    background: #505de0;
+    border-radius: 4px 20px 20px 20px;
+  }
+  .intro:has(:global(#motion.paused)) .agent {
+    animation-play-state: paused;
+  }
+  @keyframes float {
+    to {
+      translate: 8px -13px;
+    }
+  }
+  @media (max-width: 1050px) {
+    .agent {
+      left: 2%;
+      scale: 0.88;
+    }
+    .agent:last-child {
+      right: 4%;
+    }
+  }
+  @media (max-width: 850px) {
+    .agent {
+      display: none;
+    }
+    .hero p {
+      max-width: 510px;
+    }
+  }
+  @media (max-width: 580px) {
+    .hero {
+      padding: 38px 0;
+    }
+    h1 {
+      font-size: 9.65vw;
+    }
+    .hero p {
+      font-size: 17px;
+      margin: 24px auto;
+    }
+    .downloads {
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .button {
+      width: min(285px, 100%);
+      height: 48px;
+    }
+  }
+</style>

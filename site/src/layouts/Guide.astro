@@ -1,0 +1,172 @@
+---
+import Layout from './Layout.astro'
+import Icon from '../components/Icon.astro'
+
+interface Props {
+  title: string
+  description: string
+  sections: [string, string][]
+  source: string
+  link: string
+}
+const { title, description, sections, source, link } = Astro.props
+---
+
+<Layout title={title + ' — Workmat'} description={description}>
+  <div class="guide wrap">
+    <aside>
+      <nav aria-label="On this page">
+        <b>On this page</b>
+        {sections.map(([id, label]) => (
+          <a href={'#' + id}>{label}</a>
+        ))}
+        <a class="text-link" href={source}>
+          {link} <Icon name="arrow-up-right" />
+        </a>
+      </nav>
+    </aside>
+    <article>
+      <h1>{title}</h1>
+      <p class="description">{description}</p>
+      <slot />
+    </article>
+  </div>
+</Layout>
+
+<style is:global>
+  .guide {
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 23% minmax(0, 715px);
+    gap: 5%;
+    padding-block: 80px 110px;
+    line-height: 1.7;
+    color: #354640;
+    font-size: 17px;
+  }
+  .guide nav {
+    position: sticky;
+    top: 48px;
+    flex-direction: column;
+    align-items: start;
+    gap: 12px;
+  }
+  .guide nav b {
+    color: var(--slate);
+    font: 13px var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .guide .text-link {
+    margin-top: 12px;
+  }
+  .guide :is(h1, h2, h3, strong) {
+    color: var(--ink);
+  }
+  .guide h1 {
+    font-size: clamp(46px, 5vw, 70px);
+  }
+  .guide .description {
+    margin-top: 18px;
+    font-size: 21px;
+    line-height: 1.5;
+  }
+  .guide h2 {
+    padding-top: 38px;
+    border-top: 1px solid var(--line);
+    margin: 46px 0 20px;
+    font-size: 32px;
+    letter-spacing: -0.045em;
+  }
+  .guide h3 {
+    margin: 28px 0 12px;
+    font-size: 21px;
+  }
+  .guide :is(p, ul, ol) {
+    margin-block: 12px;
+    color: inherit;
+  }
+  .guide :is(ul, ol) {
+    padding-left: 1.3em;
+  }
+  .guide li {
+    margin-bottom: 10px;
+    padding-left: 0.35em;
+  }
+  .guide li::marker {
+    color: var(--pine);
+    font-weight: 600;
+  }
+  .guide article a {
+    color: var(--pine);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .guide article a:hover {
+    text-decoration-thickness: 2px;
+  }
+  .guide pre,
+  .guide code,
+  .guide kbd {
+    font: 0.9em/1.7 var(--mono);
+  }
+  .guide kbd,
+  .guide code {
+    background: #ebefec;
+    border-radius: 4px;
+    padding: 2px 6px;
+  }
+  .guide kbd {
+    box-shadow: 0 1px 0 #acb5ae;
+  }
+  .guide pre {
+    padding: 22px;
+    background: var(--ink);
+    color: white;
+    overflow-x: auto;
+    border-radius: 12px;
+  }
+  .guide pre code {
+    background: none;
+    padding: 0;
+    font: inherit;
+  }
+  .guide blockquote {
+    margin: 22px 0;
+    background: #e5f4ea;
+    border-left: 3px solid var(--pine);
+    padding: 18px 24px;
+  }
+  .guide article img {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    margin-block: 24px;
+    border: 1px solid var(--line);
+  }
+  .guide details {
+    margin: 16px 0;
+  }
+  .guide summary {
+    cursor: pointer;
+    color: var(--pine);
+    font-weight: 560;
+  }
+  @media (max-width: 800px) {
+    .guide {
+      display: block;
+      padding-block: 36px 68px;
+      font-size: 16px;
+    }
+    .guide aside {
+      display: none;
+    }
+    .guide .description {
+      font-size: 18px;
+    }
+    .guide h2 {
+      font-size: 28px;
+    }
+  }
+</style>

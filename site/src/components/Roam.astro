@@ -1,0 +1,410 @@
+---
+import Icon from './Icon.astro'
+import mountain from '../../../resources/systems/roam/summit.svg?url'
+import valley from '../../../resources/assets/valley.jpg'
+import highlands from '../../../resources/assets/highlands.jpg'
+import rockies from '../../../resources/assets/rockies.jpg'
+import paine from '../../../resources/assets/paine.jpg'
+import { Image } from 'astro:assets'
+
+const { mobile = false } = Astro.props
+const trips = [
+  [highlands, 'Iceland', 'The Highlands'],
+  [rockies, 'Canada', 'Rocky Mountains'],
+  [paine, 'Chile', 'Patagonia'],
+] as const
+---
+
+<div class:list={['artboard', { mobile }]}>
+  <div class="label">
+    <Icon name={mobile ? 'device-mobile' : 'desktop'} />
+    Home · {mobile ? 'Mobile' : 'Desktop'}
+    <small>{mobile ? '390' : '1280'} × 968</small>
+  </div>
+  <div class="page" aria-hidden="true">
+    <div class="landscape">
+      <Image src={valley} alt="" width={1440} quality={85} loading="eager" fetchpriority="high" />
+      <div class="links">
+        <b>
+          <img src={mountain} alt="" />
+          Roam
+        </b>
+        {mobile ? (
+          <Icon name="list" />
+        ) : (
+          <>
+            <div>
+              Destinations <Icon name="caret-down" /> <span>Experiences</span> Our story <span>Journal</span>
+            </div>
+            <span>
+              Plan a trip <Icon name="arrow-up-right" />
+            </span>
+          </>
+        )}
+      </div>
+      <strong>
+        Beyond the
+        <br />
+        ordinary.
+      </strong>
+      <div class="sub">
+        Small-group adventures in the world’s
+        <br />
+        most extraordinary places.
+      </div>
+      <span class="explore">
+        Explore trips <Icon name="arrow-up-right" />
+      </span>
+      <div class="location">
+        <span>
+          <Icon name="map-pin" /> Dolomites, Italy
+        </span>
+        {!mobile && (
+          <span>
+            01 <i></i> 04 <Icon name="arrow-circle-left" />
+            <Icon name="arrow-circle-right" />
+          </span>
+        )}
+      </div>
+    </div>
+    <div class="trips">
+      <div>
+        Featured trips{' '}
+        <span>
+          View all <Icon name="arrow-right" />
+        </span>
+      </div>
+      {trips.map(([photo, place, title]) => (
+        <div class="trip">
+          <Image src={photo} width={520} alt="" />
+          <span>{place}</span>
+          {title}
+        </div>
+      ))}
+    </div>
+  </div>
+  <button
+    class="pin"
+    aria-expanded="false"
+    aria-label={mobile ? 'Read mobile comment' : 'Read desktop comment'}
+  >
+    {mobile ? 2 : 1}
+  </button>
+  <div class="note" hidden>
+    <b>You</b> · Revision 3
+    <p>
+      {mobile
+        ? 'Increase the height of this button to 56 px on mobile.'
+        : 'Keep the ridge visible when we crop this for a laptop screen.'}
+    </p>
+  </div>
+</div>
+<style>
+  .artboard {
+    position: relative;
+    width: 73%;
+    container-type: inline-size;
+  }
+  .mobile {
+    width: 22.25%;
+  }
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    margin-bottom: 0.75em;
+    color: #384b44;
+    font-weight: 520;
+    font-size: 1.56cqw;
+  }
+  .label :global(.icon) {
+    font-size: 1.22em;
+  }
+  .label small {
+    font: 0.86em var(--mono);
+    margin-left: 0.6em;
+    color: #63716b;
+  }
+  .page {
+    background: #fcfbf6;
+    overflow: hidden;
+    aspect-ratio: 1280/968;
+    border-radius: 5px;
+    box-shadow:
+      0 2px 7px #13271916,
+      0 0 0 1px #1327190d;
+  }
+  .landscape {
+    color: white;
+    position: relative;
+    height: 49.4cqw;
+    padding: 2.7cqw 5cqw;
+  }
+  .landscape > img,
+  .trip img {
+    width: 100%;
+    height: 100%;
+    position: absolute;
+    inset: 0;
+    object-fit: cover;
+    z-index: -2;
+    filter: brightness(0.78);
+  }
+  .landscape,
+  .trip {
+    isolation: isolate;
+  }
+  .landscape::before,
+  .trip::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(100deg, #111b1e50, transparent 72%);
+  }
+
+  .links,
+  .links > *,
+  .location,
+  .location span,
+  .explore,
+  .trips > div:first-child,
+  .trips > div:first-child span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .links {
+    font-size: 1.24cqw;
+    font-weight: 530;
+  }
+  .links b {
+    font-size: 2.95cqw;
+    gap: 0.57cqw;
+    letter-spacing: -0.068em;
+  }
+  .links b img {
+    width: 3.6cqw;
+  }
+  .links div {
+    gap: 3cqw;
+  }
+  .links div :global(.icon) {
+    margin-left: -2.6cqw;
+  }
+  .links > span {
+    gap: 1.6cqw;
+    border: 0.11cqw solid #fffc;
+    padding: 0.85cqw 1.7cqw;
+    border-radius: 4cqw;
+  }
+  strong {
+    display: block;
+    margin-top: 5.5cqw;
+    font-size: 8.2cqw;
+    font-weight: 620;
+    letter-spacing: -0.061em;
+    line-height: 0.97;
+  }
+  .sub {
+    font-size: 1.66cqw;
+    font-weight: 450;
+    line-height: 1.4;
+    margin: 1.7cqw 0 2.2cqw;
+  }
+  .explore {
+    background: #efff99;
+    color: #182010;
+    width: fit-content;
+    border-radius: 7em;
+    gap: 1.8cqw;
+    font-size: 1.35cqw;
+    font-weight: 600;
+    padding: 1.5cqw 2cqw;
+  }
+  .explore :global(.icon) {
+    font-size: 1.3em;
+  }
+  .location {
+    position: absolute;
+    inset: auto 5cqw 2.4cqw;
+    font-size: 1.1cqw;
+  }
+  .location span {
+    gap: 0.7cqw;
+  }
+  .location i {
+    background: #fff6;
+    border-left: 1.6cqw solid white;
+    width: 5cqw;
+    height: 0.15cqw;
+  }
+  .location span:last-child :global(.icon) {
+    font-size: 2.9cqw;
+  }
+  .trips {
+    padding: 3.4cqw 4.7cqw;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.7cqw;
+  }
+  .trips > div:first-child {
+    grid-column: 1 / -1;
+    font-weight: 620;
+    font-size: 3.1cqw;
+    letter-spacing: -0.05em;
+  }
+  .trips > div:first-child span {
+    font-size: 0.44em;
+    gap: 0.6em;
+    letter-spacing: -0.02em;
+  }
+  .trip {
+    position: relative;
+    color: white;
+    overflow: hidden;
+    border-radius: 1.3cqw;
+    height: 15cqw;
+    padding: 9cqw 1.7cqw 0;
+    font-size: 2.2cqw;
+    font-weight: 530;
+    letter-spacing: -0.04em;
+  }
+  .trip span {
+    display: block;
+    font-size: 0.6em;
+    margin-bottom: 0.4em;
+    letter-spacing: 0;
+  }
+  .mobile .page {
+    aspect-ratio: 390/968;
+  }
+  .mobile .label {
+    font-size: 5.13cqw;
+  }
+  .mobile .landscape {
+    height: 156cqw;
+    padding: 6.5cqw 6cqw;
+  }
+  .mobile .landscape > img {
+    object-position: 62% center;
+  }
+  .mobile .links,
+  .mobile .links b {
+    font-size: 7cqw;
+    gap: 1.5cqw;
+  }
+  .mobile .links b img {
+    width: 9cqw;
+  }
+  .mobile strong {
+    font-size: 15.8cqw;
+    margin-top: 32cqw;
+  }
+  .mobile .sub {
+    font-size: 4.1cqw;
+    margin: 5cqw 0 6.7cqw;
+  }
+  .mobile .explore {
+    font-size: 4cqw;
+    padding: 3.6cqw 5cqw;
+    gap: 6cqw;
+    outline: 0.5cqw solid #68ffaf;
+    outline-offset: 0.8cqw;
+  }
+  .mobile .location {
+    font-size: 3cqw;
+    bottom: 6cqw;
+  }
+  .mobile .trips {
+    display: block;
+    padding: 8cqw 6cqw;
+  }
+  .mobile .trips > div:first-child {
+    font-size: 6.8cqw;
+  }
+  .mobile .trip {
+    height: 62cqw;
+    margin-top: 6cqw;
+    border-radius: 4cqw;
+    padding: 42cqw 5cqw 0;
+    font-size: 7cqw;
+  }
+  .pin {
+    position: absolute;
+    left: 69%;
+    top: 26%;
+    background: var(--pine);
+    color: white;
+    font-size: clamp(12px, 1.6cqw, 15px);
+    font-weight: 650;
+    width: 2.25em;
+    height: 2.25em;
+    border: 2px solid white;
+    border-radius: 50% 50% 50% 4px;
+    box-shadow: 0 2px 6px #10171640;
+  }
+  .pin:hover,
+  .pin[aria-expanded='true'] {
+    background: #104b3b;
+  }
+  .mobile .pin {
+    left: 50%;
+    top: 39%;
+  }
+  .note {
+    position: absolute;
+    width: 215px;
+    left: 69%;
+    top: calc(26% + 37px);
+    text-align: left;
+    background: white;
+    padding: 14px;
+    box-shadow: 0 6px 18px #1017162b;
+    font-size: 12px;
+    color: var(--slate);
+    border-radius: 10px;
+  }
+  .note b {
+    color: var(--pine);
+  }
+  .note p {
+    font-size: 14px;
+    margin-top: 6px;
+    color: var(--ink);
+    line-height: 1.4;
+  }
+  .mobile .note {
+    inset: calc(39% + 37px) 15% auto auto;
+  }
+  @media (min-width: 651px) and (max-width: 1170px) {
+    .note {
+      left: auto;
+      right: 25%;
+    }
+    .mobile .note {
+      right: 0;
+    }
+  }
+  @media (max-width: 960px) {
+    .mobile .label small {
+      display: none;
+    }
+  }
+  @media (max-width: 650px) {
+    .artboard {
+      width: 100%;
+    }
+    .mobile {
+      display: none;
+    }
+    .label {
+      font-size: 11px;
+    }
+    .note {
+      left: auto;
+      right: 10%;
+      top: calc(26% + 29px);
+    }
+  }
+</style>

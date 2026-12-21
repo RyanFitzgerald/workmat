@@ -1,0 +1,27 @@
+---
+import { Content, getHeadings } from '../../../CHANGELOG.md'
+import Guide from '../layouts/Guide.astro'
+import { github } from '../config'
+---
+
+<Guide
+  title="Changelog"
+  description="New features and changes in each release of Workmat."
+  sections={getHeadings()
+    .filter((h) => h.depth === 2)
+    .map((h) => [h.slug, h.text])}
+  source={github + '/releases'}
+  link="GitHub releases"
+>
+  <div class="changes">
+    <Content />
+  </div>
+</Guide>
+<style>
+  .changes :global(h1) {
+    display: none;
+  }
+  .changes :global(h2) {
+    color: var(--pine);
+  }
+</style>

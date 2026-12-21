@@ -1,0 +1,14 @@
+---
+import { readFileSync } from 'node:fs'
+
+interface Props {
+  name: string
+  fill?: boolean
+}
+
+const { name, fill = false } = Astro.props
+const path = fill ? `fill/${name}-fill` : `regular/${name}`
+const svg = readFileSync(new URL(import.meta.resolve(`@phosphor-icons/core/${path}.svg`)), 'utf8')
+---
+
+<span class="icon" aria-hidden="true" set:html={svg} />

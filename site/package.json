@@ -1,0 +1,15 @@
+{
+  "name": "@workmat/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "devDependencies": {
+    "@phosphor-icons/core": "2.1.1",
+    "astro": "7.5.2",
+    "cookie": "2.0.2"
+  }
+}

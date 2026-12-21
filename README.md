@@ -95,6 +95,10 @@ Workmat uses Electron, TypeScript, React, and SQLite. Run `npm run verify` in a 
 
 [Changelog](CHANGELOG.md) · [Project format and recovery](docs/FORMAT.md) · [Design system guide](resources/systems/guide.json) · [MCP tool schemas](docs/schemas/mcp-tools.json)
 
+### Website
+
+The [Astro site](site/README.md) is an npm workspace. After `npm ci`, run `npm run site:dev` from the repository root. Run `npm run site:build` to create the static files in `site/dist`.
+
 ## License
 
 The source code is available under the [MIT License](LICENSE). See [Third-party notices](THIRD_PARTY_NOTICES.md) for the Workmat marks, fonts, icons, sample photos, and software dependencies.

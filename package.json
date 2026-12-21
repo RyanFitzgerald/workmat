@@ -42,7 +42,10 @@
     "package:mac:local": "npm run build && electron-builder --mac --arm64 -c.mac.identity=- --publish never",
     "package:windows": "npm run build && node scripts/launcher.mjs && electron-builder --win --x64 --publish never",
     "test:protocol": "npm run build && node tests/protocol.cjs",
-    "test:connections": "npm run build && node tests/connections.cjs"
+    "test:connections": "npm run build && node tests/connections.cjs",
+    "site:dev": "npm run dev -w site",
+    "site:build": "npm run build -w site",
+    "site:preview": "npm run preview -w site"
   },
   "build": {
     "appId": "local.workmat.desktop",
@@ -134,5 +137,8 @@
     "semver@7.7.4": "7.8.6",
     "minimatch@>=7.0.0 <11.0.8": "11.0.19",
     "@electron/asar": "4.3.4"
-  }
+  },
+  "workspaces": [
+    "site"
+  ]
 }

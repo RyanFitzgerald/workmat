@@ -1,0 +1,44 @@
+---
+import Guide from '../layouts/Guide.astro'
+import { github } from '../config'
+import { Content as Photos } from '../../../resources/licenses/photos.md'
+import inter from '../../../resources/licenses/inter.txt?raw'
+import mono from '../../../resources/licenses/dm-mono.txt?raw'
+import icons from '../../../resources/licenses/core.txt?raw'
+---
+
+<Guide
+  title="Credits"
+  description="Fonts, icons, and photographs on this site."
+  sections={[
+    ['licenses', 'Fonts and icons'],
+    ['photos', 'Sample photos'],
+  ]}
+  source={github + '/blob/main/THIRD_PARTY_NOTICES.md'}
+  link="Project notices"
+>
+  <h2 id="licenses">Fonts and icons</h2>
+  {[
+    ['Inter', inter],
+    ['DM Mono', mono],
+    ['Phosphor Icons', icons],
+  ].map(([name, text]) => (
+    <details>
+      <summary>{name}</summary>
+      <p>{text}</p>
+    </details>
+  ))}
+  <div id="photos">
+    <Photos />
+  </div>
+</Guide>
+<style>
+  details p {
+    font-size: 0.9em;
+    white-space: pre-line;
+  }
+  #photos :global(h1) {
+    font-size: 32px;
+    margin-top: 48px;
+  }
+</style>

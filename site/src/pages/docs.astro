@@ -1,0 +1,126 @@
+---
+import { Image } from 'astro:assets'
+import connection from '../../../docs/screenshots/connect-codex.png'
+import Guide from '../layouts/Guide.astro'
+import { github, downloads } from '../config'
+
+const reference = github + '/blob/main/docs/MCP.md'
+const [mac, windows] = downloads
+---
+
+<Guide
+  title="Getting started"
+  description="Install Workmat, try the Roam example, and ask your agent to change the mobile layout."
+  sections={[
+    ['install', 'Install Workmat'],
+    ['review', 'Review a prototype'],
+    ['connect', 'Connect an agent'],
+    ['revise', 'Request a change'],
+    ['systems', 'Use a design system'],
+    ['export', 'Export your work'],
+  ]}
+  source={reference}
+  link="MCP reference"
+>
+  <h2 id="install">Install Workmat</h2>
+  <h3 id="macos">macOS · Apple silicon</h3>
+  {!mac.url ? (
+    <p>
+      Follow the <a href="#source">source setup</a> below. The macOS installer link is not available yet.
+    </p>
+  ) : (
+    <p>
+      <a href={mac.url}>Download Workmat for macOS</a>. Open the disk image and drag Workmat to Applications.
+    </p>
+  )}
+  <h3 id="windows">Windows · x64</h3>
+  {!windows.url ? (
+    <p>
+      Follow the <a href="#source">source setup</a> below. The Windows installer link is not available yet.
+    </p>
+  ) : (
+    <p>
+      <a href={windows.url}>Download Workmat for Windows</a>. Run the installer and follow the instructions.
+    </p>
+  )}
+  <h3 id="source">Run from source</h3>
+  <p>
+    Install <a href="https://git-scm.com/downloads">Git</a> and{' '}
+    <a href="https://nodejs.org/en/download">Node.js</a> 24.14 or later with npm. On Windows, also install{' '}
+    <a href="https://go.dev/dl/">Go 1.26</a> for the launcher. Then run these commands in a terminal.
+  </p>
+  <pre><code>{`git clone ${github}.git
+cd workmat
+npm ci
+npm start`}</code></pre>
+  <h2 id="review">Review a prototype</h2>
+  <p>
+    Select <strong>Load example projects</strong> and open <strong>Roam website</strong>. You can try this
+    example without an agent.
+  </p>
+  <ol>
+    <li>
+      Press <kbd>0</kbd> to fit both pages on the canvas. Hold <kbd>Space</kbd> and drag to move the canvas.
+    </li>
+    <li>
+      Press <kbd>V</kbd> to interact with the page. Open the Destinations menu.
+    </li>
+    <li>
+      Press <kbd>C</kbd> and drag around the mobile headline. Ask the agent to change the headline to
+      “Find your next trail.” Submit the comment.
+    </li>
+  </ol>
+  <h2 id="connect">Connect an agent</h2>
+  <ol>
+    <li>
+      Open <strong>Settings → Agent access → New connection</strong>.
+    </li>
+    <li>
+      Choose Claude Code, Codex, Cursor, or VS Code. For a different MCP client, select{' '}
+      <strong>Other client</strong> and follow the{' '}
+      <a href={reference + '#manual-setup'}>manual setup guide</a>.
+    </li>
+    <li>
+      Select the Roam website project. Allow <strong>View projects</strong>, <strong>Edit projects</strong>,
+      and <strong>Review comments</strong>. Give the agent <strong>Read systems</strong> access to Roam.
+    </li>
+    <li>
+      Check the settings and select <strong>Connect</strong>. Restart the client and approve the server if
+      prompted.
+    </li>
+  </ol>
+  <Image
+    src={connection}
+    width={1400}
+    alt="Workmat connection settings for Codex, with project and design system permissions."
+  />
+  <p>
+    Workmat stores your library on your computer. An agent can send content to its provider. Give each
+    connection only the access it needs. Keep the connection details private.
+  </p>
+  <h2 id="revise">Request a change</h2>
+  <p>Send this prompt to your connected agent.</p>
+  <blockquote>
+    Open the Roam website project in Workmat. Read my comment on the mobile headline. Update the mobile page,
+    render it, and check that the headline fits on two lines. Then resolve the comment.
+  </blockquote>
+  <p>
+    Open the revision menu to compare the result with the previous version. Select a comment pin to read the
+    thread.
+  </p>
+  <h2 id="systems">Use a design system</h2>
+  <p>
+    Open <strong>Design systems → Roam</strong> to inspect the tokens, fonts, images, and components. Ask your
+    agent to read the system README and use its button component. Pin the system version if you want to keep
+    the same styles after an update.
+  </p>
+  <h2 id="export">Export your work</h2>
+  <p>
+    Right-click a project and select <strong>Export</strong>. Choose a PNG for a snapshot or a PDF for a slide
+    deck. To keep a project editable, export a <code>.workmat</code> file. Choose whether to include history
+    and feedback.
+  </p>
+  <p>
+    See the <a href={reference}>MCP reference</a> for the complete tool list and connection options.
+  </p>
+</Guide>
