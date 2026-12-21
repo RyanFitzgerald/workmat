@@ -1,0 +1,745 @@
+import { createRoot } from 'react-dom/client'
+import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
+import {
+  all,
+  applyTheme,
+  Btn,
+  Icon,
+  Popup,
+  Notice,
+  call,
+  listen,
+  local,
+  elapsed,
+  tell,
+  Wordmark,
+  type Prefs,
+} from './common'
+import { Settings, type SettingsEntry } from './settings'
+import { Tags } from './project-dialogs'
+import { LibraryActions, latestSystems } from './library-actions'
+import { DesignSystem } from './system'
+import { Canvas, type Controls } from './canvas'
+import type { Project } from '../core/store'
+import type { Ref, Scene, Thread } from '../core/contract'
+import { visible, anchor, type Placed } from '../core/geometry'
+import './ui.css'
+import './systems.css'
+import './desktop.css'
+import './settings.css'
+
+document.documentElement.dataset.os = navigator.platform.includes('Mac')
+  ? 'mac'
+  : navigator.platform.startsWith('Win')
+    ? 'win'
+    : 'other'
+type Version = Ref & { name: string; updated: number }
+type Entry = Scene & { projectId: string; revision: number }
+type Menu = { key: string; x: number; y: number }
+const narrow = () => innerWidth <= 940
+function Time({ updated }: { updated: number }) {
+  const date = new Date(updated)
+  return (
+    <time dateTime={date.toISOString()} title={date.toLocaleString()}>
+      {elapsed(updated)}
+    </time>
+  )
+}
+function Sidebar({
+  children,
+  collapsed,
+  toggle,
+  settings,
+  access,
+  folder,
+  search,
+  query,
+  setQuery,
+  enter,
+}: {
+  children: ReactNode
+  collapsed: boolean
+  toggle: () => void
+  settings: () => void
+  access: () => void
+  folder: string
+  search: React.RefObject<HTMLInputElement | null>
+  query: string
+  setQuery: (s: string) => void
+  enter: () => void
+}) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => tick(Date.now()), 30000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <>
+      <button id="scrim" onClick={toggle} aria-label="Close sidebar" />
+      <aside id="side" aria-hidden={collapsed}>
+        <div className="brand">
+          <Wordmark />
+          <Btn name="sidebar-simple" label="Hide sidebar" onClick={toggle} />
+        </div>
+        <div className="search">
+          <Icon name="magnifying-glass" />
+          <input
+            type="search"
+            ref={search}
+            placeholder="Find by name or tag"
+            aria-label="Search projects and design systems"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') enter()
+            }}
+          />
+          <kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+        </div>
+        <section id="library">{children}</section>
+        <div className="bottom">
+          <button onClick={() => local('import')}>
+            <Icon name="upload-simple" />
+            Import file
+          </button>
+          <button onClick={access}>
+            <Icon name="plugs-connected" />
+            Agent access
+            <Icon cls="end" name="caret-right" />
+          </button>
+          <button id="workspaceSettings" aria-label="Settings" title="Settings" onClick={settings}>
+            <Icon cls="drive" name="hard-drive" />
+            <span>
+              Local workspace<small title={folder}>{folder.split(/[\\/]/).pop()}</small>
+            </span>
+            <Icon name="gear-six" />
+          </button>
+        </div>
+      </aside>
+    </>
+  )
+}
+function Drawer({
+  comments,
+  items,
+  projectId,
+  focus,
+  choose,
+  close,
+}: {
+  comments: Thread[]
+  items: Placed[]
+  projectId: string
+  focus?: string
+  choose: (t: Thread) => void
+  close: () => void
+}) {
+  const [done, show] = useState(false)
+  useEffect(() => {
+    const target = comments.find((t) => t.id === focus)
+    if (target) show(target.done)
+  }, [focus])
+  useEffect(() => {
+    if (focus) document.getElementById('thread-' + focus)?.scrollIntoView({ block: 'nearest' })
+  }, [focus, done])
+  const rows = comments.filter((t) => t.done === done)
+  return (
+    <aside id="drawer">
+      <div className="row">
+        <h2>Comments</h2>
+        <Btn cls="sm" name="x" label="Close comments" onClick={close} />
+      </div>
+      <div className="tabs">
+        {[false, true].map((v) => (
+          <button className={v === done ? 'active' : ''} key={String(v)} onClick={() => show(v)}>
+            {v ? 'Resolved' : 'Open'} · {comments.filter((t) => v === t.done).length}
+          </button>
+        ))}
+      </div>
+      {!rows.length && (
+        <p className="blank">{done ? 'No resolved comments.' : 'Press C to add a pin or mark an area.'}</p>
+      )}
+      {rows.map((t) => {
+        const selected = t.id === focus,
+          original = t.area.map(Math.round),
+          current = anchor(t, items).map(Math.round),
+          i = items.find((i) => i.id === t.itemId)
+        return (
+          <section
+            className={'thread ' + (selected ? 'focus' : '')}
+            id={'thread-' + t.id}
+            key={t.id}
+            onClick={() => {
+              if (!selected) choose(t)
+            }}
+          >
+            <div className="row">
+              <span className="pinNo">{comments.indexOf(t) + 1}</span>
+              <b>{t.author}</b>
+              <span className="meta">{elapsed(t.created)}</span>
+              <button
+                className="muted"
+                onClick={async (e) => {
+                  e.stopPropagation()
+                  await call('comment_write', {
+                    projectId,
+                    action: t.done ? 'reopen' : 'resolve',
+                    commentId: t.id,
+                  })
+                  tell(t.done ? 'Comment reopened.' : 'Comment resolved.')
+                }}
+              >
+                {done ? 'Reopen' : 'Resolve'}
+              </button>
+            </div>
+            <p>{t.body}</p>
+            <button className="hint" onClick={() => choose(t)}>
+              {i?.name || t.itemId || 'Canvas'} · Revision {t.revision}
+            </button>
+            {selected && (
+              <>
+                <div className="coordinates">
+                  {t.local ? 'Page     ' + t.local.slice(0, 2).map(Math.round).join(', ') + ' px\n' : ''}
+                  {'Canvas   ' + original.slice(0, 2).join(', ') + ' px'}
+                  {original[2] ? '\nArea     ' + original.slice(2).join(' × ') + ' px' : ''}
+                  {JSON.stringify(current) !== JSON.stringify(original)
+                    ? '\nNow      ' + current.slice(0, 2).join(', ') + ' px'
+                    : ''}
+                  {t.itemId && !i ? '\nOriginal item unavailable' : ''}
+                </div>
+                {t.replies.map((r, index) => (
+                  <div className="reply" key={index}>
+                    <b>{r.author}</b>
+                    <p>{r.body}</p>
+                  </div>
+                ))}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    const f = e.currentTarget
+                    await call('comment_write', {
+                      projectId,
+                      action: 'reply',
+                      commentId: t.id,
+                      body: new FormData(f).get('body'),
+                    })
+                    f.reset()
+                  }}
+                >
+                  <textarea name="body" placeholder="Write a reply" required maxLength={12000} />
+                  <button className="primary">Reply</button>
+                </form>
+              </>
+            )}
+          </section>
+        )
+      })}
+    </aside>
+  )
+}
+function Home() {
+  const [prefs, setPrefs] = useState<Prefs>(),
+    [projects, setProjects] = useState<Project[]>([]),
+    [systems, setSystems] = useState<Version[]>([]),
+    [current, pick] = useState(''),
+    [system, select] = useState<Version>()
+  const [collapsed, collapse] = useState(narrow),
+    [query, search] = useState(''),
+    [tag, setTag] = useState(''),
+    [editingTags, setEditingTags] = useState(false),
+    [menu, popup] = useState<Menu>()
+  const [scene, loadScene] = useState<Entry>(),
+    [revision, view] = useState<number>(),
+    [history, revisions] = useState<any[]>([]),
+    [comments, loadComments] = useState<Thread[]>([])
+  const [drawer, openDrawer] = useState(false),
+    [focus, target] = useState<string>(),
+    [slide, present] = useState(-1),
+    [generation, refresh] = useState(0),
+    [compare, compareWith] = useState<number>()
+  const [settingsEntry, setSettingsEntry] = useState<SettingsEntry>()
+  const [limit, setLimit] = useState(80)
+  const canvas = useRef<Controls>(null),
+    field = useRef<HTMLInputElement>(null)
+  const p = projects.find((p) => p.id === current) || projects[0]
+  const key = p?.id
+  const clear = () => {
+    setEditingTags(false)
+    popup(undefined)
+  }
+  const returnFocus = useRef<HTMLElement | null>(null)
+  const openSettings = (entry: SettingsEntry) => {
+    if (document.activeElement instanceof HTMLElement && !document.getElementById('settingsPage'))
+      returnFocus.current = document.activeElement
+    clear()
+    setSettingsEntry((current) => current ?? entry)
+  }
+  const sidebar = () => collapse((c) => !c)
+  const resetReview = () => {
+    view(undefined)
+    compareWith(undefined)
+    openDrawer(false)
+    target(undefined)
+    present(-1)
+    revisions([])
+    loadComments([])
+    loadScene(undefined)
+  }
+  const open = (id: string) => {
+    if (narrow()) collapse(true)
+    if (id !== key) resetReview()
+    select(undefined)
+    pick(id)
+    setSettingsEntry(undefined)
+    clear()
+  }
+  const openSystem = (s: Version) => {
+    select(s)
+    setSettingsEntry(undefined)
+    if (narrow()) collapse(true)
+    clear()
+  }
+  const reload = async () => {
+    const [pr, sys, settings] = await Promise.all([all('project_list'), call('system_list'), local('prefs')])
+    setProjects(pr.items)
+    setSystems(sys.items)
+    setPrefs(settings)
+    // The desktop and MCP both update the library. Retain the review only if its item still exists.
+    if (!key || !pr.items.some((item: Project) => item.id === key)) {
+      pick(pr.items[0]?.id || '')
+      if (key) {
+        resetReview()
+        clear()
+      }
+    }
+    select((selected) =>
+      selected && sys.items.some((item: Version) => item.digest === selected.digest) ? selected : undefined,
+    )
+    setTag((filter) => (filter && pr.items.some((item: Project) => item.tags.includes(filter)) ? filter : ''))
+    return sys.items as Version[]
+  }
+  const update = async (id: string) => {
+    const data = await all('comment_list', { projectId: id })
+    loadComments(data.items)
+  }
+  useEffect(() => {
+    reload()
+    return listen(async (event) => {
+      if (event.error) {
+        setPrefs(await local('prefs'))
+        tell(event.error)
+        return
+      }
+      if (event.settings) {
+        if (!document.querySelector('dialog[open]')) openSettings('general')
+        return
+      }
+      if (event.kind === 'asset_put') return
+      const versions = await reload()
+      if (event.open === 'project') open(event.id)
+      if (event.open === 'system') {
+        const sys = versions.find((v) => v.id === event.id)
+        if (sys) openSystem(sys)
+      }
+      if (event.kind === 'comment_write' && event.subject === key) await update(key)
+      if (event.refresh) refresh((g) => g + 1)
+    })
+  }, [key])
+  useEffect(() => {
+    if (!prefs) return
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => applyTheme(prefs)
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [prefs])
+  useEffect(() => {
+    if (!key) return
+    let alive = true
+    Promise.all([all('revision_list', { projectId: key }), all('comment_list', { projectId: key })]).then(
+      ([rows, threads]) => {
+        if (alive) {
+          revisions(rows.items)
+          loadComments(threads.items)
+        }
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [key, p?.revision])
+  useEffect(() => {
+    if (!key) return
+    let alive = true
+    all('scene_read', { projectId: key, revision: revision || p.revision }).then((data) => {
+      if (!alive) return
+      if (scene?.projectId === key && scene.revision !== data.revision && !revision)
+        tell(
+          'Revision ' +
+            data.revision +
+            ' · ' +
+            (history.find((r) => r.revision === data.revision)?.summary || 'Canvas updated'),
+        )
+      loadScene(data)
+    })
+    return () => {
+      alive = false
+    }
+  }, [key, revision, p?.revision])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return
+      const k = e.key.toLowerCase()
+      if ((e.metaKey || e.ctrlKey) && k === 'k') {
+        e.preventDefault()
+        setSettingsEntry(undefined)
+        collapse(false)
+        requestAnimationFrame(() => {
+          field.current?.focus()
+          field.current?.select()
+        })
+      }
+      if (k === 'escape' && !settingsEntry) {
+        if (menu) popup(undefined)
+        else if (field.current === document.activeElement) {
+          search('')
+          field.current?.blur()
+        } else if (system) select(undefined)
+        else if (drawer) {
+          openDrawer(false)
+          target(undefined)
+        }
+      }
+    }
+    const resize = () => {
+      if (!settingsEntry && narrow()) collapse(true)
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('resize', resize)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', resize)
+    }
+  })
+  const items = useMemo(() => (scene ? visible(scene) : []), [scene])
+  const tags = [...new Set(projects.flatMap((p) => p.tags))].sort()
+  const latest = latestSystems(systems)
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const results = projects.filter(
+    (r) =>
+      (!tag || r.tags.includes(tag)) &&
+      words.every((q) =>
+        (q.startsWith('#') ? r.tags : [r.name, ...r.tags]).some((t) =>
+          t.toLowerCase().includes(q.replace(/^#/, '')),
+        ),
+      ),
+  )
+  const matches = latest.filter((s) => words.every((q) => s.name.toLowerCase().includes(q)))
+  const linked = systems.find((s) => s.digest === scene?.system?.digest)
+  const choose = (t: Thread) => {
+    openDrawer(true)
+    target(t.id)
+    requestAnimationFrame(() => requestAnimationFrame(() => canvas.current?.show(t)))
+  }
+  const active = scene?.projectId === key && p && scene
+  const show = (key: string, x: number, y: number) => popup({ key, x, y })
+  const rev = scene?.revision || 1
+  const change = (r: number) => {
+    view(r === p.revision ? undefined : r)
+    popup(undefined)
+    present(-1)
+  }
+  const compareRev = (r: number) => {
+    compareWith(rev)
+    change(r)
+  }
+  if (!prefs) return <div className="loading">Opening Workmat…</div>
+  return (
+    <div id="shell" className={collapsed ? 'collapsed' : ''}>
+      {/* Keep the workspace mounted so a settings visit preserves the current review. */}
+      <div id="workspaceView" hidden={!!settingsEntry}>
+        <Sidebar
+          {...{ collapsed, query }}
+          toggle={sidebar}
+          settings={() => openSettings('general')}
+          access={() => openSettings('agents')}
+          folder={prefs.root}
+          search={field}
+          setQuery={search}
+          enter={() => (results[0] ? open(results[0].id) : matches[0] && openSystem(matches[0]))}
+        >
+          <div className="sectionHead">
+            <span>Projects</span>
+            <Btn
+              cls="sm"
+              name="sliders-horizontal"
+              label="Filter by tag"
+              active={!!tag}
+              onClick={() => show('tags', 30, 170)}
+            />
+          </div>
+          {tag && (
+            <div id="filterChip">
+              <button onClick={() => setTag('')}>
+                {tag}
+                <Icon name="x" />
+              </button>
+            </div>
+          )}
+          <div id="projects">
+            {results.slice(0, limit).map((r) => (
+              <LibraryActions
+                key={r.id}
+                item={!system && active && key === r.id ? { ...r, revision: rev } : r}
+              >
+                <button
+                  className={'project ' + (!system && key === r.id ? 'active' : '')}
+                  aria-current={!system && key === r.id}
+                  title={[r.name, ...r.tags].join(' · ')}
+                  onClick={() => open(r.id)}
+                >
+                  <span>{r.name}</span>
+                  <Time updated={r.updated} />
+                </button>
+              </LibraryActions>
+            ))}
+            {results.length > limit && (
+              <button className="textLink" onClick={() => setLimit(limit + 100)}>
+                Show more projects
+              </button>
+            )}
+            {!results.length && (
+              <div className="blank">{projects.length ? 'No matching projects.' : 'No projects yet.'}</div>
+            )}
+          </div>
+          <div className="sectionHead systemsHead">Design systems</div>
+          <div id="systems">
+            {matches.map((s) => (
+              <LibraryActions key={s.id} item={system?.id === s.id ? system : s}>
+                <button
+                  className={'systemRow ' + (system?.id === s.id ? 'active' : '')}
+                  title={s.name + ' v' + s.version}
+                  onClick={() => openSystem(s)}
+                >
+                  <span>{s.name}</span>
+                  <Time updated={s.updated} />
+                </button>
+              </LibraryActions>
+            ))}
+            {!matches.length && (
+              <div className="blank">
+                {latest.length ? 'No matching design systems.' : 'No design systems yet.'}
+              </div>
+            )}
+          </div>
+        </Sidebar>
+        <main>
+          {system && (
+            <DesignSystem
+              key={system.digest}
+              selected={system}
+              versions={systems}
+              projects={projects}
+              p={prefs}
+              update={setPrefs}
+              choose={openSystem}
+              open={open}
+              sidebar={sidebar}
+            />
+          )}
+          {!p && !system && (
+            <>
+              <header id="top">
+                <Btn cls="reveal" name="sidebar-simple" label="Show sidebar" onClick={sidebar} />
+                <h1 id="name">Local workspace</h1>
+              </header>
+              <section className="welcome">
+                <div>
+                  <img src="mark.svg" alt="" />
+                  <h2>See what your agent builds.</h2>
+                  <p>Connect an agent to create your first project, or open a Workmat file.</p>
+                  <div className="row">
+                    <button className="primary" onClick={() => openSettings('new')}>
+                      Connect an agent
+                    </button>
+                    <button className="quiet" onClick={() => local('import')}>
+                      Import file
+                    </button>
+                  </div>
+                  <button className="textLink" onClick={() => local('examples')}>
+                    Load example projects <Icon name="arrow-right" />
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+          {active && (
+            <>
+              <header id="top" hidden={!!system}>
+                <Btn cls="reveal" name="sidebar-simple" label="Show sidebar" onClick={sidebar} />
+                <h1 id="name">{p.name}</h1>
+                <button
+                  id="editTags"
+                  className="ib sm"
+                  title="Edit project tags"
+                  onClick={() => setEditingTags(true)}
+                >
+                  <Icon name="tag" />
+                </button>
+                <button
+                  id="history"
+                  onClick={(e) => show('history', e.currentTarget.getBoundingClientRect().left, 54)}
+                >
+                  <Icon name="clock-counter-clockwise" />
+                  <span>Revision {rev}</span>
+                  <Icon name="caret-down" />
+                </button>
+                {linked && (
+                  <button
+                    className="quiet"
+                    id="linkedSystem"
+                    title={'Open ' + linked.name + ' v' + linked.version}
+                    onClick={() => openSystem(linked)}
+                  >
+                    <Icon name="stack" />
+                    <span>{linked.name}</span>
+                  </button>
+                )}
+                <div className="spacer" />
+                {!!scene.slides?.length && (
+                  <button id="present" className="quiet" onClick={() => present(0)}>
+                    <Icon name="play" />
+                    <span>Present</span>
+                  </button>
+                )}
+                <button
+                  id="threads"
+                  className="quiet"
+                  title="Comments"
+                  onClick={() => {
+                    openDrawer(!drawer)
+                    target(undefined)
+                  }}
+                >
+                  <Icon name="chat-circle-text" />
+                  <span>Comments</span>
+                  <b id="count">{comments.filter((t) => !t.done).length}</b>
+                </button>
+                <div className="divide" />
+                <LibraryActions item={{ ...p, revision: rev }} />
+              </header>
+              <div id="workspace" hidden={!!system}>
+                <Canvas
+                  key={key}
+                  ref={canvas}
+                  selection={{ projectId: key, revision: rev }}
+                  {...{ items, scene, comments, choose, focus, slide, present, generation }}
+                  hidden={!!system || !!settingsEntry}
+                />
+                {(revision || compare) && (
+                  <div className="compare">
+                    {compare ? (
+                      <button onClick={() => compareRev(compare)}>Switch to revision {compare}</button>
+                    ) : (
+                      <span>Viewing revision {rev}</span>
+                    )}
+                    <button
+                      onClick={() => {
+                        change(p.revision)
+                        compareWith(undefined)
+                      }}
+                    >
+                      Back to latest
+                    </button>
+                  </div>
+                )}
+                {drawer && (
+                  <Drawer
+                    {...{ comments, items, focus, choose }}
+                    projectId={key}
+                    close={() => {
+                      openDrawer(false)
+                      target(undefined)
+                    }}
+                  />
+                )}
+              </div>
+            </>
+          )}
+        </main>
+        {menu && (
+          <Popup {...menu} close={() => popup(undefined)}>
+            {menu.key === 'tags' ? (
+              <>
+                <div className="head">Filter by tag</div>
+                <button
+                  onClick={() => {
+                    setTag('')
+                    clear()
+                  }}
+                >
+                  All projects
+                </button>
+                {tags.map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => {
+                      setTag(t)
+                      clear()
+                    }}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <div className="head">Revision history</div>
+                {history.map((r) => (
+                  <div key={r.revision} className="revisionRow">
+                    <button
+                      className={'rev ' + (r.revision === rev ? 'active' : '')}
+                      onClick={() => {
+                        change(r.revision)
+                        compareWith(undefined)
+                      }}
+                    >
+                      <div>
+                        Revision {r.revision}
+                        {r.revision === p.revision ? ' · Latest' : ''}
+                        <small>{r.summary}</small>
+                      </div>
+                    </button>
+                    {r.revision !== rev && <button onClick={() => compareRev(r.revision)}>Compare</button>}
+                  </div>
+                ))}
+              </>
+            )}
+          </Popup>
+        )}
+        {editingTags && p && <Tags project={p} tags={tags} close={clear} />}
+      </div>
+      {settingsEntry && (
+        <Settings
+          prefs={prefs}
+          update={setPrefs}
+          projects={projects}
+          systems={latest}
+          entry={settingsEntry}
+          close={() => {
+            if (narrow()) collapse(true)
+            setSettingsEntry(undefined)
+            requestAnimationFrame(() => returnFocus.current?.focus({ preventScroll: true }))
+          }}
+        />
+      )}
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(
+  <>
+    <div className="titlebar">Workmat</div>
+    <Home />
+    <Notice />
+  </>,
+)

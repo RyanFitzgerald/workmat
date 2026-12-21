@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to Workmat.
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where you get stuck. Use sample data.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What should happen?
+      description: Describe the behavior you want in the app or the MCP tools.
+    validations:
+      required: true

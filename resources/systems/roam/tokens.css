@@ -1,0 +1,24 @@
+@font-face{font-family:"Inter";src:url("./inter.woff2") format("woff2");font-weight:100 900;font-display:swap}
+:root {
+  --surface-100: #FCFBF6;
+  --surface-200: #EEF1E6;
+  --ink: #1B211A;
+  --action: #EFFF99;
+  --action-hover: #D6F55D;
+  --on-action: #182010;
+  --on-photo: #FFFFFF;
+  --border: #C2CAB8;
+  --menu-hover: #EAF0DE;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-16: 64px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-card: 15px;
+  --radius-action: 35px;
+  --font-primary: "Inter", sans-serif;
+}

@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.woff2 binary
+*.workmat binary
+*.zip binary
+# These licenses are part of the byte-exact sample design systems.
+resources/licenses/*.txt -text
+resources/licenses/core.txt whitespace=cr-at-eol

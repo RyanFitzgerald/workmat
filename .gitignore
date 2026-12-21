@@ -1,0 +1,52 @@
+# Local builds and test output
+node_modules/
+dist/
+release/
+coverage/
+test-results/
+branding/icon.png
+branding/icon.ico
+*.log
+*.tsbuildinfo
+
+# Local projects, profiles and exported files
+.local-notes/
+.workmat/
+.workmat-dev/
+*.sqlite
+*.sqlite-*
+preferences.json
+workmat-target.json
+*.workmat
+*.zip
+!/examples/roam-website.workmat
+!/examples/terrain-identity.workmat
+!/examples/starter-ui.zip
+
+# Agent configuration, secrets and signing material
+.env
+.env.*
+!.env.example
+.npmrc
+!/.npmrc
+.mcp.json
+mcp.json
+.claude/
+.codex/
+.cursor/
+*.key
+*.p8
+*.p12
+*.pem
+*.pfx
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# Editors and the operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp

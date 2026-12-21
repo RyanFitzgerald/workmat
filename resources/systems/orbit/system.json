@@ -1,0 +1,12 @@
+{
+  "format": "workmat-system/1",
+  "id": "orbit",
+  "name": "Orbit",
+  "version": "1.0.0",
+  "readme": "README.md",
+  "tokens": "tokens.json",
+  "css": "tokens.css",
+  "fonts": [],
+  "assets": [],
+  "components": null
+}

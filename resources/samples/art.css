@@ -1,0 +1,107 @@
+.frame img{width:100%;height:100%;object-fit:cover;display:block}
+.roamSite,.poster{height:100%;background:var(--surface-100);color:var(--ink);font-family:var(--font-primary);letter-spacing:-.025em}
+.hero{height:632px;position:relative;color:var(--on-photo)}
+.hero>img,.poster>img,.case>img{position:absolute;inset:0;filter:brightness(.77);object-position:center 52%}
+.hero.valley>img{filter:brightness(.69)}.hero.summit>img{object-position:50% 45%}
+.siteNav,.heroFoot,.siteNav>div,.heroFoot>*,.roam,.hero button,.trips>div,.trips>div button,.trips section{display:flex;align-items:center}
+.siteNav,.heroFoot{position:absolute;justify-content:space-between;left:60px;right:60px}
+.siteNav{top:33px;font-size:16px;font-weight:550}
+.roam{font-size:37px;font-weight:710;gap:9px;letter-spacing:-.068em;line-height:1}
+.roam img{object-fit:contain;width:46px;height:31px}
+.siteNav>div{gap:40px}.siteNav>div .icon{width:15px}
+.hero button:where(:not(.roam-button)){gap:18px;width:max-content;border-radius:var(--radius-action);font-size:16px;letter-spacing:-.02em;font-weight:570}
+.siteNav>button{border:1.5px solid #fffc;padding:12px 21px}
+.headline{position:absolute;left:var(--space-16);top:151px}
+.headline>div{font-weight:620;font-size:104px;line-height:.97;letter-spacing:-.075em}
+.headline p{font-size:21px;font-weight:430;line-height:1.4;margin:22px 0 28px;letter-spacing:-.018em}
+.heroFoot{bottom:30px;left:var(--space-16);font-weight:500;font-size:14px}
+.heroFoot span{gap:7px}.heroFoot span img{width:19px;height:19px;object-fit:contain;filter:invert(1)}.heroFoot>div{gap:11px;font-size:13px}
+.heroFoot em{font-style:normal}.heroFoot u{width:72px;height:2px;border-left:21px solid white;background:#fff6}.heroFoot button{justify-content:center;width:36px;height:36px;border:1px solid #fffa;border-radius:100%}.heroFoot button:first-of-type{margin-left:13px}
+.trips{padding:43px 60px}
+.trips>div{justify-content:space-between;font-size:40px;letter-spacing:-.055em;font-weight:600}
+.trips>div button{font-size:16px;letter-spacing:-.025em;gap:9px;font-weight:520}
+.trips section{gap:22px;margin-top:23px}
+.trips section button{flex:1;position:relative;height:192px;overflow:hidden;border-radius:var(--radius-card);color:var(--on-photo)}
+.trips img{filter:brightness(.79)}
+.trips section button span,.trips section button strong{position:absolute;left:21px;bottom:51px;font-size:15px;font-weight:500}
+.trips section button strong{bottom:13px;font-size:28px;letter-spacing:-.04em}
+.phone .hero{height:608px}
+.phone .siteNav{left:23px;right:23px;top:25px}
+.phone .roam{font-size:28px;gap:6px}.phone .roam img{object-fit:contain;width:35px;height:24px}.phone .siteNav .icon{width:27px;height:27px}
+.phone .hero>img{object-position:62% 50%;filter:brightness(.72)}
+.phone .headline{left:23px;top:185px}
+.phone .headline>div{font-size:62px;line-height:.98;letter-spacing:-.068em}
+.phone .headline p{font-size:16px;line-height:1.43;margin:19px 0 26px}
+.phone .heroFoot{left:23px;right:23px;bottom:24px;font-size:12px}.phone .heroFoot span img{width:15px}.phone .heroFoot div{display:none}
+.phone .trips{padding:29px 22px}.phone .trips>div{font-size:27px}.phone .trips>div button{font-size:14px;gap:5px}.phone .trips section{margin-top:18px}.phone .trips section{flex-direction:column;gap:30px}.phone .trips section button{flex:none;width:346px;height:248px;border-radius:12px}
+.phone .trips section button strong{bottom:23px}.phone .trips section button span{bottom:63px}
+.slide,.swatch,.poster,.dash{position:relative;height:100%;overflow:hidden;letter-spacing:-.04em}
+.slide,.poster{padding:40px 46px;background:#191c1a;color:#f9f9ec}
+.slide .row,.slide h2,.poster h2,.poster .roam{position:relative}
+.slide .row{font-size:30px;font-weight:620;z-index:1}.slide .row span{display:flex;align-items:center;gap:9px}
+.slide svg{width:32px;height:32px}
+.slide small,.slide footer,.poster footer{font:17px DM;letter-spacing:0}
+.slide footer,.poster footer{position:absolute;bottom:43px}
+.slide h2{font-size:85px;letter-spacing:-.068em;font-weight:560;line-height:1;margin-top:90px}
+.cover{background:var(--lime);color:#141713}.cover>svg{width:310px;height:310px;position:absolute;right:-42px;bottom:0}
+.studio{background:#f1f0e9;color:#1b1d19}.studio img{position:absolute;width:48%;right:0;top:0}
+.studio p{font-size:25px;line-height:1.4;width:413px;margin-top:28px;letter-spacing:-.025em}
+.services h2,.studio h2{font-size:65px}.services h2{color:var(--lime)}
+.services ul{position:absolute;top:139px;right:45px;width:410px;margin:0;padding:0}
+.services li{list-style:none;padding:17px 0;font-size:32px;border-bottom:1px solid #fff5}.case h2{font-size:166px;margin-top:102px}
+.swatch,.terrain,.palette{display:flex;align-items:center;justify-content:center}
+.terrain{font-size:128px;letter-spacing:-.08em;font-weight:690}.terrain svg{width:130px;height:86px;margin-right:21px}.terrain sup{font-size:36px;align-self:flex-start;margin:31px 0 0 12px}
+.palette{height:100%}.palette div{flex:1;height:100%;padding:32px 20px;display:flex;align-items:flex-end;justify-content:center;font:25px DM}.palette div:nth-child(n+3){color:white}
+.blurb{padding:34px 26px;letter-spacing:-.03em}.blurb h3{font-size:64px;letter-spacing:-.06em}.blurb p{font-size:32px;line-height:1.48;margin-top:28px}
+.poster{background:var(--ink);color:var(--on-photo)}
+.poster h2{margin-top:110px;width:400px;font-size:124px;letter-spacing:-.065em;line-height:.96;font-weight:600}.p0 h2{margin-top:55px;font-size:105px}.p0>img{object-position:17% 50%}.p1 h2{margin-top:75px}.p1>img{filter:brightness(.67)}
+.dash{display:flex;background:var(--surface-200);font-size:18px;letter-spacing:-.01em;color:var(--ink);--paper:var(--surface-100);--edge:var(--border)}
+.dash.night{background:var(--night-200);color:var(--night-ink);--paper:var(--night-100);--edge:var(--night-border)}
+.dash>div{background:var(--paper);width:213px;padding:36px 22px;border-right:1px solid var(--edge)}.dash strong{font-size:28px;letter-spacing:-.04em;padding:10px}.dash>div button{width:100%;justify-content:flex-start;display:flex;align-items:center;gap:10px;padding:12px;margin:10px 0;font-size:16px}
+.dash>div button:first-of-type{margin-top:38px}.dash>div button[aria-pressed=true]{background:var(--series);color:var(--surface-100);border-radius:var(--radius-sm)}
+.dash section{padding:var(--space-10);flex:1}.dash h2{font-size:31px;letter-spacing:-.05em}.dash .metrics{display:flex;gap:14px;margin:var(--space-6) 0}.dash .metrics>div,.dash article{background:var(--paper);padding:21px;flex:1;border:1px solid var(--edge);border-radius:var(--radius-card);font-weight:550}
+.dash .metrics h3{font-size:34px;letter-spacing:-.03em;margin-top:6px}.dash article svg{display:block;width:100%;color:var(--series);margin:8px 0}.dash article{margin:0 0 29px}.dash small,.dash b{font-size:15px;font-weight:500}.dash .line{font-size:15px;padding:13px 0;border-bottom:1px solid var(--edge)}.dash .line b{width:134px}.dash .line small{color:var(--paid)}
+
+/* The demo pages use the browser's native hit testing and focus controls. */
+.roamSite{height:auto;min-height:100%;color-scheme:light}
+.siteNav{z-index:1}
+.tripMenu{position:relative}
+.tripMenu>button{gap:5px}
+.tripOptions{position:absolute;top:100%;left:0;padding:7px;background:var(--on-photo);color:var(--ink);box-shadow:0 8px 32px #16220d22;border-radius:var(--radius-md);min-width:174px}
+.tripOptions button{width:100%;padding:10px 15px;border-radius:7px;justify-content:start}
+.phone .tripMenu>button .icon{width:28px;height:28px}
+.phone .tripOptions{left:auto;right:0}
+.siteNav button:hover,.heroFoot button:hover{background:transparent}
+.siteNav>div>button:hover,.tripMenu>button:hover,.trips>div button:hover,.journal button:hover,.finderHead button:hover{background:transparent;text-decoration:underline;text-underline-offset:5px}
+.siteNav>button:hover,.heroFoot button:hover{background:var(--on-photo);color:var(--ink)}
+.tripOptions button:hover{background:var(--menu-hover)}
+.trips section button:hover img{transform:scale(1.06);filter:brightness(.64)}
+.roamSite>section{padding:46px 60px;font-size:21px;letter-spacing:-.018em;line-height:1.55}
+.roamSite h2{font-size:40px;letter-spacing:-.05em;font-weight:600}
+.finderHead{display:flex;align-items:center;justify-content:space-between}
+.tripFinder{background:var(--surface-200)}
+.finderHead button,.journal button{font-size:16px;text-decoration:underline;text-underline-offset:4px}
+.tripFinder input{margin:22px 0 var(--space-3)}
+.destination{border-top:1px solid var(--border);display:flex;align-items:center;gap:36px;margin-top:var(--space-6);padding-top:var(--space-6)}
+.destination h3,.journal h3{font-size:31px;font-weight:620;letter-spacing:-.04em}
+.destination p,.journal p,.story p{max-width:710px;margin:10px 0}
+.destination strong{font-size:16px;font-weight:550}
+.destination img{width:302px;height:185px;border-radius:var(--radius-card)}
+.journal{background:var(--ink);color:var(--surface-100)}.journal img{height:318px;margin:var(--space-6) 0;object-position:center 65%}
+.journal button{margin-top:25px}
+.phone>section{font-size:17px;padding:26px 22px}
+.phone h2{font-size:28px}.phone h3{font-size:24px}
+.phone .destination{display:block}.phone .destination img{width:100%;margin-bottom:12px}
+.phone .journal img{height:210px}
+.dash select{background:var(--paper);color:inherit;border:1px solid var(--edge);border-radius:var(--radius-sm);font:500 15px Inter;padding:8px 12px}
+.dash.night{color-scheme:dark}.dash:not(.night){color-scheme:light}
+.dash>div button{font-weight:400}
+.dash>div button:hover,.orbitPage .line:hover,.dash .metrics>div:hover{background:color-mix(in srgb,var(--series) 13%,var(--paper))}
+.dash>div button[aria-pressed=true]:hover{background:var(--series)}
+.allInvoices:hover{background:transparent;color:var(--series);text-decoration:underline}
+.orbitPage{background:var(--paper);margin-top:var(--space-6);border-radius:var(--radius-card);padding:var(--space-6)}
+.orbitPage label{display:block;margin:16px 0}.orbitPage .line{padding:18px}
+@media(prefers-reduced-motion:no-preference){
+  .trips section img{transition:transform .22s ease,filter .22s ease}
+  .roamSite button,.dash button{transition:background .15s ease,color .15s ease}
+}

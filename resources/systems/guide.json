@@ -1,0 +1,103 @@
+{
+  "tool": "system_guide",
+  "status": "Workmat desktop · v1",
+  "format": "workmat-system/1",
+  "instructions": [
+    "Read the brand README before you make a page. Use it for design and writing rules only.",
+    "For a new system, get the source guide, licensed fonts and original artwork. Identify missing files. Do not invent brand values or redraw marks.",
+    "Write README.md. Specify voice, allowed foreground and background pairs, typography, logo use, component states and exceptions. Label choices that need review.",
+    "Register local files with asset_put using systemId. Pass a map from each declared filename to its asset ID with system_apply. Workmat generates tokens.css.",
+    "Use unique lower-case token names across all groups. Publish surface-100 as --surface-100. Read it as var(--surface-100).",
+    "Supply local WOFF2 files or an approved hosted family. Document each weight, license and offline fallback.",
+    "For a product UI library, cover actions, form controls, navigation, data display and feedback. Give each export a short title, category, description and preview values. Keep a token-only brief free of executable code.",
+    "With a bundle, declare the JavaScript and CSS files, exports and accepted properties. Use only listed exports. Without a bundle, use native HTML and CSS variables.",
+    "Validate the draft. Check the rendered sample, file rights and warnings before system_publish. Keep the returned id, version and digest.",
+    "Read the pinned version with system_read. Use system_diff before a version change. Call system_bind with the base project revision. Inspect affected frames after the change."
+  ],
+  "manifestSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["format","id","name","version","readme","tokens","css","fonts","assets","components"],
+    "definitions": {
+      "name": {"type":"string","minLength":1,"maxLength":120},
+      "file": {"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9_-]*\\.[a-zA-Z0-9]+$"}
+    },
+    "properties": {
+      "format": {"const":"workmat-system/1"},
+      "id": {"type":"string","pattern":"^[a-z][a-z0-9-]*$"},
+      "name": {"$ref":"#/definitions/name"},
+      "version": {"type":"string","pattern":"^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+      "readme": {"const":"README.md"},
+      "tokens": {"const":"tokens.json"},
+      "css": {"const":"tokens.css"},
+      "fonts": {
+        "type":"array",
+        "items":{
+          "type":"object","additionalProperties":false,"required":["family","weight"],
+          "oneOf":[{"required":["file"]},{"required":["hostedFamily"]}],
+          "properties":{
+            "family":{"$ref":"#/definitions/name"},
+            "weight":{"type":"string","pattern":"^[1-9]00( [1-9]00)?$"},
+            "file":{"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9_-]*\\.woff2$"},
+            "hostedFamily":{"$ref":"#/definitions/name"}
+          }
+        }
+      },
+      "assets": {
+        "type":"array",
+        "items":{
+          "type":"object","additionalProperties":false,"required":["label","file","background"],
+          "properties":{
+            "label":{"$ref":"#/definitions/name"},
+            "file":{"$ref":"#/definitions/file"},
+            "background":{"enum":["light","dark"]}
+          }
+        }
+      },
+      "components": {
+        "oneOf":[
+          {"type":"null"},
+          {"type":"object","additionalProperties":false,"required":["script","stylesheet","exports","props"],
+           "properties":{
+             "script":{"$ref":"#/definitions/file"},
+             "stylesheet":{"$ref":"#/definitions/file"},
+             "exports":{"type":"array","minItems":1,"uniqueItems":true,"items":{"$ref":"#/definitions/name"}},
+             "props":{"type":"object","minProperties":1,"additionalProperties":{
+               "type":"object",
+               "description":"Property schema per export. Add title, category and description for the catalog. Put preview values in properties.*.default or the first examples object.",
+               "properties":{
+                 "title":{"type":"string","minLength":1,"maxLength":120},
+                 "category":{"type":"string","minLength":1,"maxLength":80},
+                 "description":{"type":"string","maxLength":1200},
+                 "examples":{"type":"array","items":{"type":"object"}}
+               }
+             }}
+           }}
+        ]
+      }
+    }
+  },
+  "tokenSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type":"object","additionalProperties":false,"minProperties":1,
+    "definitions":{
+      "name":{"type":"string","pattern":"^[a-z][a-z0-9-]*$"},
+      "size":{"type":"object","propertyNames":{"$ref":"#/definitions/name"},"minProperties":1,"additionalProperties":{"type":"string","pattern":"^[0-9]+(\\.[0-9]+)?px$"}}
+    },
+    "properties":{
+      "color":{"type":"object","propertyNames":{"$ref":"#/definitions/name"},"minProperties":1,"additionalProperties":{"type":"string","pattern":"^#[a-fA-F0-9]{6}$"}},
+      "spacing":{"$ref":"#/definitions/size"},
+      "radius":{"$ref":"#/definitions/size"}
+    }
+  },
+  "example": {
+    "manifest": {
+      "format":"workmat-system/1","id":"example","name":"Example","version":"1.0.0",
+      "readme":"README.md","tokens":"tokens.json","css":"tokens.css",
+      "fonts":[],"assets":[],"components":null
+    },
+    "readme":"# Example\n\nUse ink for text on surface-100. Write short, direct labels.",
+    "tokens":{"color":{"surface-100":"#FCFBF6","ink":"#1B211A"},"spacing":{"space-4":"16px"},"radius":{"radius-sm":"10px"}}
+  }
+}

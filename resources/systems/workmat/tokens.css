@@ -1,0 +1,20 @@
+@font-face{font-family:"Inter";src:url("./inter.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"DM Mono";src:url("./dm.woff2") format("woff2");font-weight:400;font-display:swap}
+:root {
+  --ink: #101716;
+  --mint: #68FFAF;
+  --chalk: #F6F8F2;
+  --pine: #007653;
+  --slate: #55635F;
+  --fog: #B7C6BF;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --font-primary: "Inter", sans-serif;
+  --font-mono: "DM Mono", monospace;
+}

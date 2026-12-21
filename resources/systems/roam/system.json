@@ -1,0 +1,67 @@
+{
+  "format": "workmat-system/1",
+  "id": "roam",
+  "name": "Roam",
+  "version": "1.0.0",
+  "readme": "README.md",
+  "tokens": "tokens.json",
+  "css": "tokens.css",
+  "fonts": [
+    {
+      "family": "Inter",
+      "file": "inter.woff2",
+      "weight": "100 900"
+    }
+  ],
+  "assets": [
+    {
+      "label": "Summit mark",
+      "file": "summit.svg",
+      "background": "dark"
+    },
+    {
+      "label": "Direction",
+      "file": "arrow-up-right.svg",
+      "background": "light"
+    },
+    {
+      "label": "Location",
+      "file": "map-pin.svg",
+      "background": "light"
+    }
+  ],
+  "components": {
+    "script": "components.js",
+    "stylesheet": "components.css",
+    "exports": [
+      "Roam.button",
+      "Roam.search"
+    ],
+    "props": {
+      "Roam.button": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "default": "Explore trips"
+          },
+          "compact": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "Roam.search": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "placeholder": {
+            "type": "string",
+            "default": "Search destinations"
+          }
+        }
+      }
+    }
+  }
+}

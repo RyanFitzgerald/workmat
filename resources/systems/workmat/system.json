@@ -1,0 +1,39 @@
+{
+  "format": "workmat-system/1",
+  "id": "workmat",
+  "name": "Workmat",
+  "version": "1.0.0",
+  "readme": "README.md",
+  "tokens": "tokens.json",
+  "css": "tokens.css",
+  "fonts": [
+    {
+      "family": "Inter",
+      "file": "inter.woff2",
+      "weight": "100 900"
+    },
+    {
+      "family": "DM Mono",
+      "file": "dm.woff2",
+      "weight": "400"
+    }
+  ],
+  "assets": [
+    {
+      "label": "Logo on light",
+      "file": "light.svg",
+      "background": "light"
+    },
+    {
+      "label": "Logo on dark",
+      "file": "dark.svg",
+      "background": "dark"
+    },
+    {
+      "label": "Mint mark",
+      "file": "mark.svg",
+      "background": "dark"
+    }
+  ],
+  "components": null
+}

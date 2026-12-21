@@ -1,0 +1,163 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { mkdirSync, writeFileSync, readFileSync, existsSync, mkdtempSync, rmSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const { join, resolve } = require('node:path')
+const { execFileSync } = require('node:child_process')
+const {
+  Workspace,
+  checkKeychainHome,
+  registration,
+  installLauncher,
+  launcherPath,
+  pathTarget,
+  enableCommand,
+  issue,
+  unlock,
+  configPaths,
+  revoke,
+  connectionSettings,
+  owner,
+} = require('../test-results/core.cjs')
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "workmat's test "))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const ws = new Workspace(join(root, 'profile'))
+  const rt = {
+    home: join(root, 'home'),
+    appData: join(root, 'app data'),
+    isolated: true,
+    packaged: false,
+    executable: process.execPath,
+    source: resolve(__dirname, '..'),
+    resources: resolve('test-results'),
+  }
+  mkdirSync(rt.home)
+  const mem = new Map()
+  const vault = {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptStringAsync: async (s) => {
+      const k = String(mem.size)
+      mem.set(k, s)
+      return Buffer.from(k)
+    },
+    decryptStringAsync: async (b) => ({ result: mem.get(b.toString()) }),
+  }
+  return { ws, rt, root, vault }
+}
+test('launcher keeps the same executable path after a move and respects other commands', async (t) => {
+  const { ws, rt, root } = fixture(t)
+  const bin = launcherPath(ws, rt)
+  if (process.platform !== 'win32') {
+    const first = join(root, "Version one's app"),
+      second = join(root, 'Version two')
+    for (const [name, version] of [
+      [first, 'one'],
+      [second, 'two'],
+    ]) {
+      writeFileSync(name, '#!/bin/sh\nprintf "%s" "' + version + ' $1 $2"\n', { mode: 0o700 })
+      const cmd = installLauncher(ws, { ...rt, packaged: true, executable: name })
+      assert.equal(cmd, bin)
+      assert.equal(execFileSync(cmd, ['mcp', '--stdio'], { encoding: 'utf8' }), version + ' mcp --stdio')
+    }
+    const saved = process.env.PATH
+    try {
+      await enableCommand(ws, rt)
+      await enableCommand(ws, rt)
+      assert.equal(readFileSync(pathTarget(rt), 'utf8').match(/export PATH/g).length, 1)
+    } finally {
+      process.env.PATH = saved
+    }
+  } else {
+    const first = installLauncher(ws, rt)
+    const second = installLauncher(ws, { ...rt, packaged: true, executable: process.execPath })
+    assert.equal(first, second)
+    assert.equal(execFileSync(second, ['-p', '"moved"'], { encoding: 'utf8' }).trim(), 'moved')
+  }
+  writeFileSync(bin, 'unrelated command')
+  assert.throws(() => installLauncher(ws, rt), /another installation/)
+  assert.equal(readFileSync(bin, 'utf8'), 'unrelated command')
+})
+test('registration preserves comments, detects edits and refuses an existing server', (t) => {
+  const { root } = fixture(t)
+  const file = join(root, 'mcp.json')
+  const cfg = { command: '/a path/workmat', args: ['mcp', '--stdio'], env: { WORKMAT_CONNECTION: 'local' } }
+  const before = '{\r\n  // Keep this\r\n  "servers": { "other": { "command": "other" }, },\r\n}'
+  writeFileSync(file, before)
+  const pending = registration('vscode', file, cfg)
+  writeFileSync(file, before + ' ')
+  assert.throws(() => pending.apply(), /settings changed/)
+  const add = registration('vscode', file, cfg)
+  const undo = add.apply()
+  assert.match(readFileSync(file, 'utf8'), /Keep this/)
+  assert.throws(() => registration('vscode', file, cfg), /different Workmat entry/)
+  undo()
+  assert.equal(readFileSync(file, 'utf8'), before + ' ')
+  writeFileSync(file, '{"servers":')
+  assert.throws(() => registration('vscode', file, cfg), /syntax/)
+  assert.equal(readFileSync(file, 'utf8'), '{"servers":')
+})
+test('protected reference, raw HTTP opt-in, old key rotation and fail-closed vault', async (t) => {
+  const { ws, rt, vault } = fixture(t)
+  await assert.rejects(
+    issue(ws, rt, { isAsyncEncryptionAvailable: async () => false }, { ...owner, kind: 'manual' }),
+    /Unlock/,
+  )
+  assert.equal(ws.conf.clients.length, 0)
+  assert(!existsSync(launcherPath(ws, rt)))
+  const first = await issue(ws, rt, vault, { ...owner, kind: 'manual' })
+  const reference = first.config.mcpServers.workmat.env.WORKMAT_CONNECTION
+  const key = await unlock(ws, vault, reference)
+  assert.equal(ws.auth(reference), undefined)
+  assert(ws.auth(key))
+  assert(!JSON.stringify(connectionSettings(ws, rt)).includes(key))
+  assert(!JSON.stringify(ws.conf).includes(key))
+  const id = ws.conf.clients[0].id
+  const second = await issue(ws, rt, vault, null, id)
+  await assert.rejects(unlock(ws, vault, reference), /expired/)
+  assert(!ws.auth(key))
+  assert.equal(
+    ws.auth(await unlock(ws, vault, second.config.mcpServers.workmat.env.WORKMAT_CONNECTION)).id,
+    id,
+  )
+  const raw = ws.grant({ ...owner, label: 'Old HTTP' })
+  const old = ws.auth(raw)
+  const rotated = await issue(ws, rt, vault, null, old.id)
+  assert.equal(ws.auth(raw), undefined)
+  assert.deepEqual(ws.auth(rotated.config.mcpServers.workmat.env.WORKMAT_TOKEN), old)
+})
+test('changes to a client profile block rotation and do not block revocation', async (t) => {
+  const { ws, rt, vault } = fixture(t)
+  await issue(ws, rt, vault, { ...owner, kind: 'cursor' })
+  const file = configPaths(rt).cursor
+  const original = JSON.parse(readFileSync(file, 'utf8'))
+  const ref = original.mcpServers.workmat.env.WORKMAT_CONNECTION
+  const key = await unlock(ws, vault, ref)
+  const c = ws.auth(key)
+  const updated = JSON.stringify({ mcpServers: { workmat: { command: 'custom' } } })
+  writeFileSync(file, updated)
+  await assert.rejects(issue(ws, rt, vault, null, c.id), /different Workmat entry/)
+  assert.deepEqual(ws.auth(key), c)
+  assert.match(revoke(ws, rt, c.id), /Access revoked/)
+  assert.equal(ws.auth(key), undefined)
+  assert.equal(readFileSync(file, 'utf8'), updated)
+})
+test('failed preference writes restore the previous client configuration', async (t) => {
+  const { ws, rt, vault } = fixture(t)
+  installLauncher(ws, rt)
+  const file = configPaths(rt).claude
+  const original = '{"other":true}'
+  writeFileSync(file, original)
+  ws.save = () => {
+    throw Error('No storage')
+  }
+  await assert.rejects(issue(ws, rt, vault, { ...owner, kind: 'claude' }), /No storage/)
+  assert.equal(readFileSync(file, 'utf8'), original)
+  assert.equal(ws.conf.clients.length, 0)
+})
+
+test('a replacement HOME is rejected before the OS key store is contacted', (t) => {
+  const { root, rt } = fixture(t)
+  assert.throws(() => checkKeychainHome(rt.home, root), /different home/)
+  assert.doesNotThrow(() => checkKeychainHome(rt.home, rt.home))
+})

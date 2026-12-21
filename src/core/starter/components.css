@@ -1,0 +1,271 @@
+/* Component styles stay inside the bundle. Use the system roles when present. */
+.wm-base {
+  --wm-surface: var(--surface-100, #fff);
+  --wm-soft: var(--surface-200, #f3f5f7);
+  --wm-text: var(--ink, #19212b);
+  --wm-muted: var(--muted, #536170);
+  --wm-line: var(--border, #d3dae0);
+  --wm-action: var(--action, #243145);
+  --wm-on: var(--on-action, #fff);
+  --wm-tone: var(--wm-text);
+  --wm-radius: var(--radius-sm, 7px);
+  --wm-xs: var(--space-1, 4px);
+  --wm-sm: var(--space-2, 8px);
+  --wm-md: var(--space-3, 12px);
+  --wm-lg: var(--space-4, 16px);
+  color: var(--wm-text);
+  font: 500 14px/1.45 var(--font-primary, system-ui, sans-serif);
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  accent-color: var(--wm-action);
+}
+.wm-base,
+.wm-base * {
+  box-sizing: border-box;
+}
+.wm-base:focus-visible,
+.wm-base :focus-visible {
+  outline: 2px solid var(--wm-text);
+  outline-offset: 3px;
+}
+.wm-base:disabled,
+.wm-base :disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.wm-base:is(button, select):enabled,
+.wm-base :is(button, select, input[type='checkbox'], input[type='radio']):enabled {
+  cursor: pointer;
+}
+.wm-base.wm-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid var(--wm-line);
+  background: var(--wm-surface);
+  border-radius: var(--radius-action, var(--wm-radius));
+  font-weight: 600;
+  padding: var(--wm-sm) var(--wm-lg);
+  min-height: 40px;
+}
+.wm-base.wm-compact.wm-button {
+  min-height: 32px;
+  font-size: 13px;
+  padding: var(--wm-xs) var(--wm-md);
+}
+.wm-base.wm-quiet {
+  background: transparent;
+  border-color: transparent;
+}
+.wm-base.wm-primary {
+  background: var(--wm-action);
+  color: var(--wm-on);
+  border-color: transparent;
+}
+.wm-base.wm-button:enabled:hover {
+  background: var(--wm-soft);
+}
+.wm-base.wm-primary:enabled:hover {
+  background: var(--action-hover, color-mix(in srgb, var(--wm-action) 90%, var(--wm-on)));
+}
+.wm-base.wm-button:enabled:active {
+  transform: translateY(1px);
+}
+.wm-base.wm-field {
+  display: grid;
+  width: min(100%, 360px);
+  gap: var(--wm-sm);
+}
+.wm-base.wm-input,
+.wm-base .wm-input {
+  color: var(--wm-text);
+  background: var(--wm-surface);
+  border: 1px solid var(--wm-line);
+  border-radius: var(--wm-radius);
+  font-weight: 400;
+  min-height: 42px;
+  padding: var(--wm-sm) var(--wm-md);
+}
+.wm-base .wm-input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-weight: 400;
+}
+.wm-base.wm-search {
+  width: min(100%, 360px);
+}
+.wm-base textarea.wm-input {
+  resize: vertical;
+  min-height: 86px;
+}
+.wm-base .wm-input::placeholder,
+.wm-base.wm-input::placeholder {
+  color: var(--wm-muted);
+}
+.wm-base .wm-input[aria-invalid='true'] {
+  border-color: var(--danger, #b32939);
+}
+.wm-base .wm-error {
+  color: var(--danger, #b32939);
+}
+.wm-base.wm-choice,
+.wm-base.wm-group,
+.wm-base.wm-toggle,
+.wm-base.wm-pagination,
+.wm-base .wm-buttons,
+.wm-base.wm-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wm-sm);
+}
+.wm-base.wm-group {
+  border: none;
+  padding: 0;
+  margin: 0;
+  gap: var(--wm-lg);
+}
+.wm-base.wm-group legend {
+  margin-bottom: var(--wm-sm);
+  padding: 0;
+  font-weight: 600;
+}
+.wm-base.wm-choice input {
+  margin: 0;
+  width: 17px;
+  height: 17px;
+}
+.wm-base.wm-toggle {
+  background: none;
+  padding: 0;
+  border: none;
+  gap: var(--wm-md);
+  position: relative;
+}
+.wm-base.wm-toggle:after {
+  content: '';
+  width: 38px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--wm-muted);
+}
+.wm-base.wm-toggle:before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: white;
+  border-radius: 50%;
+  position: absolute;
+  right: 19px;
+}
+.wm-base.wm-toggle[aria-checked='true']:after {
+  background: var(--wm-action);
+}
+.wm-base.wm-toggle[aria-checked='true']:before {
+  right: 3px;
+  background: var(--wm-on);
+}
+.wm-base.wm-tabs {
+  border-bottom: 1px solid var(--wm-line);
+  gap: var(--wm-xs);
+}
+.wm-base.wm-tabs button {
+  border-radius: 0;
+  font-weight: 500;
+  color: var(--wm-muted);
+}
+.wm-base.wm-tabs button[aria-pressed='true'] {
+  box-shadow: 0 2px var(--wm-text);
+  color: var(--wm-text);
+  font-weight: 640;
+}
+.wm-base.wm-pagination {
+  gap: var(--wm-lg);
+  font-variant-numeric: tabular-nums;
+}
+.wm-base.wm-card,
+.wm-base.wm-alert,
+.wm-base.wm-table,
+.wm-base.wm-dialog dialog {
+  width: min(100%, 380px);
+  background: var(--wm-surface);
+  border: 1px solid var(--wm-line);
+  border-radius: var(--radius-md, 10px);
+  padding: var(--wm-lg);
+}
+.wm-base.wm-table {
+  width: min(100%, 700px);
+  overflow: auto;
+  padding: 0;
+}
+.wm-base.wm-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+.wm-base.wm-table caption {
+  text-align: left;
+  padding: var(--wm-md) var(--wm-lg);
+  font-weight: 650;
+  font-size: 16px;
+}
+.wm-base.wm-table :is(th, td) {
+  padding: var(--wm-md) var(--wm-lg);
+  border-top: 1px solid var(--wm-line);
+}
+.wm-base.wm-table th {
+  background: var(--wm-soft);
+  color: var(--wm-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.wm-base.wm-table.wm-compact :is(th, td) {
+  padding: var(--wm-xs) var(--wm-md);
+}
+.wm-base.wm-table tbody tr:hover {
+  background: var(--wm-soft);
+}
+.wm-base.wm-success {
+  --wm-tone: var(--success, #07794e);
+}
+.wm-base.wm-warning {
+  --wm-tone: var(--warning, #895000);
+}
+.wm-base.wm-error {
+  --wm-tone: var(--danger, #b32939);
+}
+.wm-base.wm-badge {
+  border-radius: 99px;
+  font-size: 13px;
+  padding: var(--wm-xs) var(--wm-md);
+  color: var(--wm-tone);
+  background: color-mix(in srgb, var(--wm-tone) 9%, var(--wm-surface));
+}
+.wm-base.wm-alert {
+  border-left: 4px solid var(--wm-tone);
+}
+.wm-base:is(.wm-alert, .wm-card, .wm-dialog) p {
+  margin: var(--wm-xs) 0 0;
+  font-weight: 400;
+  color: var(--wm-muted);
+}
+.wm-base progress {
+  width: 100%;
+}
+.wm-base.wm-dialog dialog {
+  width: min(90vw, 390px);
+  padding: var(--wm-md);
+  color: inherit;
+}
+.wm-base.wm-dialog dialog::backdrop {
+  background: #1219234d;
+}
+.wm-base.wm-dialog .wm-buttons {
+  display: flex;
+  justify-content: end;
+  margin-top: var(--wm-md);
+}

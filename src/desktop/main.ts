@@ -1,0 +1,692 @@
+import { examples } from './examples'
+import {
+  app,
+  safeStorage,
+  protocol,
+  session,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  nativeTheme,
+  Menu,
+  clipboard,
+  type IpcMainInvokeEvent,
+} from 'electron'
+import { join, extname, basename } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { z } from 'zod'
+import { Service } from '../core/service'
+import { visible } from '../core/geometry'
+import { Store } from '../core/store'
+import { owner, check, failure, rect, point, type Tool } from '../core/contract'
+import { atomic, media, readPackage } from '../core/files'
+import { importSystem } from '../core/systems'
+import { Documents, componentHTML } from './document'
+import { Preview, restrict } from './preview'
+import { Workspace } from './workspace'
+import { connectionSettings, issue, unlock, manualConfiguration, revoke } from './connections'
+import { installLauncher, pathTarget, enableCommand, type Runtime } from './launcher'
+import { listen, relay, loopback } from './transport'
+
+app.setName('Workmat')
+app.commandLine.appendSwitch('force-color-profile', 'srgb')
+const profile = process.env.WORKMAT_PROFILE || join(app.getPath('appData'), 'Workmat')
+app.setPath('userData', profile)
+const root = app.getAppPath(),
+  assets = __dirname,
+  samples = join(__dirname, 'systems')
+const launchArgs = app.isPackaged ? [] : [root]
+const adapter = process.argv.includes('mcp') && process.argv.includes('--stdio')
+const serviceOnly = process.argv.includes('--service')
+let win: BrowserWindow | null = null,
+  workspace: Workspace,
+  service: Service,
+  docs: Documents,
+  preview: Preview
+let closeSocket: (() => void) | undefined, http: ReturnType<typeof loopback> | undefined
+let clients = 0,
+  closing = false,
+  idle: NodeJS.Timeout | undefined
+// Separate profiles must never touch the account's real client configurations.
+const isolated = !!process.env.WORKMAT_PROFILE
+const runtime: Runtime = {
+  home: isolated ? join(profile, 'home') : app.getPath('home'),
+  appData: isolated ? join(profile, 'appData') : app.getPath('appData'),
+  isolated,
+  packaged: app.isPackaged,
+  executable: process.execPath,
+  source: root,
+  resources: process.resourcesPath,
+}
+const emit = (data: any) => win?.webContents.send('event', data)
+function idleCheck(count = clients) {
+  clients = count
+  clearTimeout(idle)
+  if (!clients && !win && !http) idle = setTimeout(() => app.quit(), 20000)
+}
+function handleHttp(port: number) {
+  http?.close()
+  http = undefined
+  if (!port) return
+  const listener = loopback(port, service, (t) => workspace.auth(t))
+  http = listener
+  listener.on('error', () => {
+    http = undefined
+    workspace.save({ port: 0 })
+    emit({ error: 'This local HTTP port is unavailable.' })
+  })
+}
+function prefs() {
+  const { root, theme, approved, hosted, port } = workspace.conf
+  return {
+    root,
+    theme,
+    approved,
+    hosted,
+    port,
+    ...connectionSettings(workspace, runtime),
+    version: app.getVersion(),
+  }
+}
+async function importFile(file: string) {
+  const system = extname(file).toLowerCase() === '.zip'
+  const choice = await dialog.showMessageBox(win!, {
+    message: 'Import a copy of ' + basename(file) + '?',
+    detail: system
+      ? 'Import this design system into your library.'
+      : 'Create a separate project in your library.',
+    buttons: ['Import', 'Cancel'],
+    cancelId: 1,
+  })
+  if (choice.response !== 0) return
+  const data = service.call(
+    system ? 'system_import' : 'project_import',
+    { base64: readPackage(file).toString('base64') },
+    owner,
+  )
+  emit({ open: system ? 'system' : 'project', id: data.id })
+  return data
+}
+function overlay() {
+  return {
+    height: 31,
+    color: nativeTheme.shouldUseDarkColors ? '#1c1e23' : '#ffffff',
+    symbolColor: nativeTheme.shouldUseDarkColors ? '#f4f5f7' : '#101716',
+  }
+}
+function openWindow() {
+  clearTimeout(idle)
+  if (win) {
+    win.show()
+    win.focus()
+    return
+  }
+  app.dock?.show()
+  const chrome =
+    process.platform === 'darwin'
+      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 13, y: 9 } }
+      : process.platform === 'win32'
+        ? { titleBarStyle: 'hidden' as const, titleBarOverlay: overlay() }
+        : {}
+  win = new BrowserWindow({
+    ...chrome,
+    width: 1440,
+    height: 900,
+    minWidth: 780,
+    minHeight: 510,
+    show: false,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14161a' : '#f4f6f3',
+    title: 'Workmat',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
+      nodeIntegration: false,
+      webSecurity: true,
+      contextIsolation: true,
+      sandbox: true,
+      webviewTag: false,
+    },
+  })
+  restrict(win.webContents)
+  win.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || !e.url.startsWith('wmframe://')) e.preventDefault()
+  })
+  win.once('ready-to-show', () => win?.show())
+  win.on('closed', () => {
+    win = null
+    idleCheck()
+  })
+  win.loadURL('wmapp://shell/index.html')
+}
+async function saveFile(name: string, data: Buffer) {
+  const dest = await dialog.showSaveDialog(win!, { defaultPath: name.replace(/[\\/:*?"<>|]/g, '-') })
+  if (!dest.filePath || dest.canceled) return false
+  atomic(dest.filePath, data)
+  return true
+}
+const guestDocs = new Set<string>()
+const trusted = (e: IpcMainInvokeEvent) =>
+  check(
+    e.sender === win?.webContents &&
+      e.senderFrame === win.webContents.mainFrame &&
+      e.senderFrame.url === 'wmapp://shell/index.html',
+    'Untrusted frame',
+    'FORBIDDEN',
+  )
+function guard(fn: (name: any, a: any) => any) {
+  return async (e: IpcMainInvokeEvent, name: string, args: any) => {
+    try {
+      trusted(e)
+      return { data: await fn(name, args) }
+    } catch (error) {
+      return { error: failure(error) }
+    }
+  }
+}
+let pendingCapture: { id: string; bytes: Buffer } | undefined
+async function local(action: string, a: any) {
+  const db = service.store
+  switch (action) {
+    case 'prefs':
+      return prefs()
+    case 'copyToken':
+      clipboard.writeText(
+        'var(--' +
+          z
+            .string()
+            .regex(/^[a-z][a-z0-9-]*$/)
+            .parse(a.key) +
+          ')',
+      )
+      return
+    case 'freeze': {
+      const [x, y, width, height] = rect.parse(a.rect).map(Math.round)
+      return (await win!.webContents.capturePage({ x, y, width, height })).toDataURL()
+    }
+    case 'theme':
+      nativeTheme.themeSource = z.enum(['system', 'light', 'dark']).parse(a.theme)
+      workspace.save({ theme: a.theme })
+      return prefs()
+    case 'import': {
+      const result = await dialog.showOpenDialog(win!, {
+        properties: ['openFile'],
+        filters: [{ name: 'Workmat project or system', extensions: ['workmat', 'zip'] }],
+      })
+      if (!result.canceled) return importFile(result.filePaths[0])
+      return
+    }
+    case 'saveSkill':
+      return saveFile('SKILL.md', readFileSync(join(root, 'skills', 'workmat', 'SKILL.md')))
+    case 'exportDetails': {
+      const warnings = new Set<string>()
+      const history = db
+        .history(a.projectId)
+        .filter((r) => r.revision === a.revision || (a.history && r.revision < a.revision))
+      const included = new Set(history.map((r) => r.revision))
+      const threads = db.threads(a.projectId).filter((t) => included.has(t.revision))
+      const selected = db.scene(a.projectId, a.revision)
+      for (const rev of history) {
+        const s = rev.revision === a.revision ? selected : db.scene(a.projectId, rev.revision)
+        if (s.system) {
+          const sys = db.system(s.system.id, s.system.version, s.system.digest)
+          for (const f of sys.manifest.fonts)
+            if (f.hostedFamily)
+              warnings.add(f.family + ' is a hosted font. Its files do not travel with the project.')
+          if (sys.manifest.components && s.items.some((i) => i.html?.includes('data-wm-component'))) {
+            warnings.add(
+              workspace.conf.approved.includes(sys.digest)
+                ? 'A recipient must approve the linked components.'
+                : 'The linked components are blocked in this workspace.',
+            )
+          }
+        }
+        if (
+          s.items.some((i) => i.html && /(?:src|href|url)\s*[=(]\s*['"]?(?:https?:|file:|\/\/)/i.test(i.html))
+        )
+          warnings.add(
+            'External files are blocked. Replace the links with local assets for a complete export.',
+          )
+      }
+      return {
+        items: visible(selected).map(({ id, name }) => ({ id, name })),
+        slides: !!selected.slides?.length,
+        revisions: history.length,
+        comments: threads.length,
+        captures: threads.filter((t) => t.crop).length,
+        warnings: [...warnings],
+      }
+    }
+    case 'export': {
+      const data = await service.call(a.systemId ? 'system_export' : 'project_export', a, owner)
+      const name = a.systemId
+        ? a.systemId + '-' + a.version + '.zip'
+        : db.getProject(a.projectId).name + '-r' + a.revision + '.' + a.format
+      return saveFile(name, Buffer.from(data.base64, 'base64'))
+    }
+    case 'examples': {
+      const sys = db.system('roam', '1.0.0')
+      const bundled = importSystem(db.blobs, readFileSync(join(samples, 'roam.zip')))
+      check(sys.digest === bundled.digest, 'Bundled system conflict')
+      const response = await dialog.showMessageBox(win!, {
+        message: 'Load the five example projects?',
+        detail:
+          'The Roam website uses the included button and search components. Allow this bundled version to run inside its preview?',
+        buttons: ['Load and allow', 'Load with scripts blocked', 'Cancel'],
+        cancelId: 2,
+      })
+      if (response.response === 2) return
+      if (response.response === 0)
+        workspace.save({ approved: [...new Set([...workspace.conf.approved, sys.digest])] })
+      const id = examples(db, assets)
+      emit({ open: 'project', id })
+      return id
+    }
+    case 'latestBackup':
+      return workspace.latestBackup(db)
+    case 'backup':
+      return workspace.backup(db)
+    case 'move': {
+      const { filePaths, canceled } = await dialog.showOpenDialog(win!, {
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (canceled) return prefs()
+      const dest = filePaths[0]
+      const { response } = await dialog.showMessageBox(win!, {
+        message: 'Move your Workmat library?',
+        detail:
+          workspace.conf.root +
+          '\n→ ' +
+          join(dest, 'Workmat Library') +
+          '\n\nWorkmat keeps the original files.',
+        buttons: ['Move library', 'Cancel'],
+        cancelId: 1,
+      })
+      if (response) return prefs()
+      check(!preview.active, 'Wait for active renders to finish')
+      service.busy = true
+      preview.clear()
+      docs.docs.clear()
+      try {
+        service.store = workspace.move(db, dest)
+      } catch (e) {
+        if (!db.db.isOpen) service.store = new Store(workspace.conf.root)
+        throw e
+      } finally {
+        service.busy = false
+        emit({ refresh: true })
+      }
+      return prefs()
+    }
+    case 'enableCommand': {
+      const choice = await dialog.showMessageBox(win!, {
+        message: 'Use workmat in your terminal?',
+        detail:
+          'Workmat will add its command folder to ' +
+          pathTarget(runtime) +
+          '. New terminal windows will use this setting. Connected agents already use the full path.',
+        buttons: ['Add to PATH', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+      })
+      if (choice.response === 0) await enableCommand(workspace, runtime)
+      return prefs()
+    }
+    case 'copyCommand': {
+      const cmd = installLauncher(workspace, runtime)
+      const quoted =
+        process.platform === 'win32'
+          ? "& '" + cmd.replaceAll("'", "''") + "'"
+          : "'" + cmd.replaceAll("'", "'\\''") + "'"
+      clipboard.writeText(quoted + ' mcp --stdio')
+      return
+    }
+    case 'installLauncher':
+      installLauncher(workspace, runtime)
+      return prefs()
+    case 'rotate':
+    case 'grant': {
+      const result = await issue(
+        workspace,
+        runtime,
+        safeStorage,
+        a,
+        action === 'rotate' ? z.string().min(1).parse(a.id) : undefined,
+      )
+      if (result.config) clipboard.writeText(JSON.stringify(result.config, null, 2))
+      return { settings: prefs(), ...result }
+    }
+    case 'copyConfiguration': {
+      const config = manualConfiguration(workspace, runtime, JSON.parse(a.text).mcpServers.workmat.env)
+      clipboard.writeText(JSON.stringify(config, null, 2))
+      return
+    }
+    case 'copyEndpoint':
+      check(workspace.conf.port, 'The local HTTP server is off.')
+      clipboard.writeText('http://127.0.0.1:' + workspace.conf.port + '/mcp')
+      return
+    case 'revoke': {
+      const warning = revoke(workspace, runtime, a.id)
+      return { ...prefs(), warning }
+    }
+    case 'http': {
+      const port = z.union([z.literal(0), z.number().int().min(1024).max(65535)]).parse(a.port)
+      handleHttp(port)
+      workspace.save({ port })
+      return prefs()
+    }
+    case 'font': {
+      const sys = db.system(a.systemId, a.version),
+        f = sys.manifest.fonts.find((f: any) => f.hostedFamily === a.family)
+      check(f, 'Select a hosted font')
+      const url = new URL(a.url)
+      check(
+        url.origin === 'https://fonts.gstatic.com' && url.pathname.endsWith('.woff2'),
+        'Use a fonts.gstatic.com WOFF2 URL',
+      )
+      const confirm = await dialog.showMessageBox(win!, {
+        message: 'Download ' + a.family + ' for offline previews?',
+        detail: url.href + '\nCheck that the license allows local use.',
+        buttons: ['Download', 'Cancel'],
+        cancelId: 1,
+      })
+      if (confirm.response) return
+      const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000) })
+      check(res.ok && Number(res.headers.get('content-length')) <= 8000000, 'Invalid font response')
+      const b = Buffer.from(await res.arrayBuffer())
+      check(b.length < 8000000 && media(b) === 'font/woff2', 'Invalid font')
+      workspace.save({ hosted: { ...workspace.conf.hosted, [a.family]: db.blobs.put(b) } })
+      preview.clear()
+      emit({ refresh: true })
+      return prefs()
+    }
+    case 'approve': {
+      const s = db.system(a.systemId, a.version, a.digest)
+      check(s.manifest.components, 'No bundle')
+      const approved = workspace.conf.approved.filter((d) => d !== s.digest)
+      if (a.allow) {
+        const { response } = await dialog.showMessageBox(win!, {
+          type: 'warning',
+          message: 'Allow this component bundle to run in previews?',
+          detail:
+            s.name +
+            ' ' +
+            s.version +
+            '\nSHA-256 ' +
+            s.digest +
+            '\n\nOnly allow code you have reviewed. This build has not passed independent security review.',
+          buttons: ['Cancel', 'Allow this version'],
+          defaultId: 0,
+          cancelId: 0,
+        })
+        if (response !== 1) return prefs()
+        approved.push(s.digest)
+      }
+      workspace.save({ approved })
+      preview.clear()
+      docs.docs.clear()
+      emit({ refresh: true })
+      return prefs()
+    }
+    case 'captureComment': {
+      const [x, y, width, height] = rect.parse(a.capture).map(Math.round)
+      const id = z.string().max(96).parse(a.id)
+      if (width > 0 && height > 0) {
+        const image = await win!.webContents.capturePage({ x, y, width, height })
+        if (!image.isEmpty())
+          pendingCapture = { id, bytes: image.resize({ width: Math.min(900, width) }).toPNG() }
+      }
+      return id
+    }
+    case 'comment': {
+      const crop = pendingCapture?.id === a.input.requestId ? pendingCapture?.bytes : undefined
+      pendingCapture = undefined
+      return service.call('comment_write', a.input, owner, crop)
+    }
+    case 'drop':
+      if (guestDocs.delete(a.url)) docs.drop(a.url)
+      return
+    case 'tile':
+    case 'live': {
+      const s = db.scene(a.projectId, a.revision),
+        i = s.items.find((i) => i.id === a.itemId)
+      check(i && i.kind !== 'group', 'Unknown frame')
+      if (action === 'live') {
+        const doc = docs.create(a.projectId, s, i)
+        guestDocs.add(doc.url)
+        return { url: doc.url, warnings: doc.warnings }
+      }
+      const scale = z.number().positive().max(2).parse(a.scale)
+      const tile = a.tile ? rect.parse(a.tile) : undefined
+      const data = await preview.run(() =>
+        preview.frame(a.projectId, s, i, 'viewer', scale, tile, a.scroll ? point.parse(a.scroll) : undefined),
+      )
+      return data.toString('base64')
+    }
+    case 'copyComponent':
+    case 'systemSample': {
+      const sys = db.system(a.systemId, a.version, a.digest)
+      const html = componentHTML(sys, a.component, a.props)
+      if (action === 'copyComponent') {
+        clipboard.writeText(html)
+        return
+      }
+      check(workspace.conf.approved.includes(sys.digest), 'Approve this component bundle first.')
+      const doc = docs.create(
+        '',
+        { items: [], system: { id: sys.id, version: sys.version, digest: sys.digest } },
+        {
+          id: 'sample',
+          kind: 'html',
+          rect: [0, 0, 800, 160],
+          html: `<style>
+            body { margin:0; min-height:100vh; display:grid; align-items:center;
+              color:var(--ink,#18201f); font:14px/1.5 var(--font-primary,system-ui,sans-serif);
+              background:radial-gradient(circle,color-mix(in srgb,currentColor 13%,transparent) .8px,transparent .95px)
+                center / 18px 18px var(--surface-100,#f8f9fb) }
+            #sample { display:grid; grid-template-columns:minmax(0,1fr); justify-items:center; margin:24px }
+          </style><body><div id="sample">${html}</div></body>`,
+        },
+        true,
+      )
+      guestDocs.add(doc.url)
+      return { url: doc.url, warnings: doc.warnings }
+    }
+    case 'systemFile': {
+      const s = db.system(a.systemId, a.version)
+      check(Object.hasOwn(s.files, a.file), 'Unknown file')
+      const data = db.blobs.get(s.files[a.file])
+      if (a.save) return saveFile(a.file, data)
+      const type = media(data)
+      check(type.startsWith('image/') || type.startsWith('font/'), 'Not a media asset')
+      return 'data:' + type + ';base64,' + data.toString('base64')
+    }
+    default:
+      throw Error('Unknown local action')
+  }
+}
+let initialFile = process.argv.find((arg) => arg.endsWith('.workmat'))
+async function boot() {
+  workspace = new Workspace(profile)
+  if (workspace.conf.launcher && (runtime.packaged || !workspace.conf.launcher.packaged)) {
+    try {
+      installLauncher(workspace, runtime)
+    } catch {
+      console.error('Workmat could not refresh the launcher. Check Settings → Agent access.')
+    }
+  }
+  nativeTheme.themeSource = workspace.conf.theme
+  nativeTheme.on('updated', () => {
+    if (!win) return
+    win.setBackgroundColor(overlay().color)
+    if (process.platform === 'win32') win.setTitleBarOverlay(overlay())
+  })
+  if (existsSync(workspace.path) && !existsSync(join(workspace.conf.root, 'workmat.sqlite'))) {
+    const picked = await dialog.showOpenDialog({
+      message: 'Locate the existing Workmat library',
+      properties: ['openDirectory'],
+    })
+    if (picked.canceled || !existsSync(join(picked.filePaths[0], 'workmat.sqlite'))) return app.quit()
+    workspace.save({ root: picked.filePaths[0] })
+  }
+  const db = workspace.open(samples)
+  service = new Service(db)
+  docs = new Documents(
+    () => service.store,
+    assets,
+    (s) => workspace.conf.approved.includes(s.digest),
+    (family) => workspace.conf.hosted[family],
+    () => workspace.conf.hosted,
+  )
+  docs.install(session.defaultSession, true)
+  session.defaultSession.protocol.handle('wmapp', (req) => {
+    const url = new URL(req.url),
+      name = url.pathname.slice(1)
+    const names: Record<string, string> = {
+      'index.html': 'text/html; charset=utf-8',
+      'icons.js': 'application/javascript',
+      'valley.jpg': 'image/jpeg',
+      'ui.js': 'application/javascript',
+      'ui.css': 'text/css',
+      'light.svg': 'image/svg+xml',
+      'dark.svg': 'image/svg+xml',
+      'mark.svg': 'image/svg+xml',
+      'inter.woff2': 'font/woff2',
+      'dm.woff2': 'font/woff2',
+    }
+    if (url.hostname !== 'shell' || !Object.hasOwn(names, name)) return new Response(null, { status: 404 })
+    return new Response(new Uint8Array(readFileSync(join(__dirname, name))), {
+      headers: {
+        'Content-Type': names[name],
+        'Content-Security-Policy':
+          "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src wmframe:; base-uri 'none'; form-action 'none'",
+      },
+    })
+  })
+  preview = new Preview(() => service.store, docs)
+  service.preview = (tool, a, c) => preview.run(() => preview.perform(tool, a, c))
+  let pending: NodeJS.Timeout | undefined
+  service.changed = (kind, subject) => {
+    if (kind === 'scene_apply') {
+      if (pending) return
+      pending = setTimeout(() => {
+        pending = undefined
+        emit({ kind, subject })
+      }, 20)
+    } else emit({ kind, subject })
+  }
+  ipcMain.handle(
+    'call',
+    guard((tool: Tool, a) => service.call(tool, a, owner)),
+  )
+  ipcMain.handle('local', guard(local))
+  closeSocket = listen(
+    profile,
+    service,
+    (t) => workspace.auth(t),
+    idleCheck,
+    (handle) => unlock(workspace, safeStorage, handle),
+  )
+  if (workspace.conf.port) handleHttp(workspace.conf.port)
+  if (!serviceOnly) openWindow()
+  else {
+    app.dock?.hide()
+    idleCheck()
+  }
+  if (initialFile)
+    win?.webContents.once('did-finish-load', () =>
+      importFile(initialFile!).catch((e) => emit({ error: e.message })),
+    )
+  app.on('activate', openWindow)
+  const menu = Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    {
+      label: 'File',
+      submenu: [
+        {
+          label: 'Import…',
+          accelerator: 'CmdOrCtrl+O',
+          click: () => {
+            openWindow()
+            void local('import', {}).catch((e) => emit({ error: e.message }))
+          },
+        },
+        {
+          label: 'Settings…',
+          accelerator: 'CmdOrCtrl+,',
+          click: () => {
+            openWindow()
+            emit({ settings: true })
+          },
+        },
+        { role: 'close' },
+      ],
+    },
+    { role: 'editMenu' },
+    { role: 'windowMenu' },
+  ])
+  Menu.setApplicationMenu(menu)
+}
+if (adapter) {
+  app.dock?.hide()
+  const handle = process.env.WORKMAT_CONNECTION
+  const plain = process.env.WORKMAT_TOKEN
+  delete process.env.WORKMAT_TOKEN
+  delete process.env.WORKMAT_CONNECTION
+  const credential = handle || plain
+  if (credential && /^[a-f0-9]{64}$/.test(credential)) {
+    relay(
+      profile,
+      handle ? 'ref:' + handle : credential,
+      () => {
+        spawn(process.execPath, [...launchArgs, '--service'], {
+          stdio: 'ignore',
+          detached: true,
+          env: process.env,
+        }).unref()
+      },
+      (n) => app.exit(n),
+    )
+  } else {
+    console.error('Missing Workmat connection. Check Settings → Agent access.')
+    app.exit(1)
+  }
+} else if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  protocol.registerSchemesAsPrivileged(
+    ['wmapp', 'wmframe'].map((scheme) => ({
+      scheme,
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+    })),
+  )
+  app.on('window-all-closed', () => idleCheck())
+  app.on('second-instance', (_e, args) => {
+    if (!args.includes('--service') && service) {
+      openWindow()
+      const file = args.find((arg) => arg.endsWith('.workmat'))
+      if (file) void importFile(file).catch((e) => emit({ error: e.message }))
+    }
+  })
+  app.on('open-file', (e, path) => {
+    e.preventDefault()
+    if (service) {
+      openWindow()
+      void importFile(path).catch((e) => emit({ error: e.message }))
+    } else initialFile = path
+  })
+  app.on('before-quit', () => {
+    if (closing) return
+    closing = true
+    closeSocket?.()
+    http?.close()
+    preview?.clear()
+    service?.store.close()
+  })
+  app
+    .whenReady()
+    .then(boot)
+    .catch((e) => {
+      console.error(e)
+      app.exit(1)
+    })
+}

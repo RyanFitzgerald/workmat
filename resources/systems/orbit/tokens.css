@@ -1,0 +1,21 @@
+:root {
+  --surface-100: #FFFFFF;
+  --surface-200: #F6F7FA;
+  --ink: #272733;
+  --border: #E9E9EF;
+  --night-100: #1F1F2D;
+  --night-200: #161621;
+  --night-ink: #FEFEFF;
+  --night-border: #31313E;
+  --graph: #8B78FB;
+  --graph-teal: #3E958D;
+  --graph-coral: #E07956;
+  --paid: #36AE8B;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-6: 24px;
+  --space-10: 40px;
+  --radius-sm: 8px;
+  --radius-card: 15px;
+}

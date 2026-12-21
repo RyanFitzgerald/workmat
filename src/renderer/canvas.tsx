@@ -1,0 +1,819 @@
+import {
+  useState,
+  useRef,
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  forwardRef,
+  useImperativeHandle,
+  memo,
+  type PointerEvent as Pointer,
+} from 'react'
+import RBush from 'rbush'
+import type { Rect, Thread, Scene } from '../core/contract'
+import { bounds, anchor, intersect, itemStyle, type Placed } from '../core/geometry'
+import { Btn, Icon, local, Modal, Popup, tell, uid, type Selection } from './common'
+type Camera = { x: number; y: number; z: number }
+type Tool = 'pan' | 'cursor' | 'comment'
+const clamp = (x: number, l: number, h: number) => Math.max(l, Math.min(h, x))
+type Index = { minX: number; minY: number; maxX: number; maxY: number; i: Placed }
+const box = ([x, y, w, h]: Rect) => ({ minX: x, minY: y, maxX: x + w, maxY: y + h })
+const caches = new Map<string, { url: string; size: number }>()
+let memory = 0
+function cache(key: string, url: string, size: number) {
+  if (caches.has(key)) return
+  caches.set(key, { url, size })
+  memory += size
+  while (memory > 128 * 1024 * 1024 && caches.size) {
+    const [k, v] = caches.entries().next().value!
+    memory -= v.size
+    caches.delete(k)
+  }
+}
+let running = 0
+const requests: { run: () => Promise<void>; alive: boolean }[] = []
+function next() {
+  while (requests.length && running < 2) {
+    const r = requests.shift()!
+    if (!r.alive) continue
+    running++
+    r.run().finally(() => {
+      running--
+      next()
+    })
+  }
+}
+const Tile = memo(function Tile({
+  request,
+  x,
+  y,
+  w,
+  h,
+  cacheKey,
+}: {
+  request: any
+  x: number
+  y: number
+  w: number
+  h: number
+  cacheKey: string
+}) {
+  const [url, set] = useState(caches.get(cacheKey)?.url)
+  const [error, fail] = useState('')
+  useEffect(() => {
+    if (caches.has(cacheKey)) {
+      set(caches.get(cacheKey)!.url)
+      return
+    }
+    const job = {
+      alive: true,
+      run: async () => {
+        try {
+          const data = await local('tile', request)
+          const src = 'data:image/png;base64,' + data
+          cache(cacheKey, src, data.length + 4 * request.scale ** 2 * request.tile[2] * request.tile[3])
+          if (job.alive) set(src)
+        } catch (e: any) {
+          if (job.alive) fail(e.message)
+        }
+      },
+    }
+    requests.push(job)
+    next()
+    return () => {
+      job.alive = false
+    }
+  }, [cacheKey])
+  return url ? (
+    <img
+      className="tile"
+      draggable={false}
+      style={{ left: x, top: y, width: w, height: h }}
+      src={url}
+      alt=""
+    />
+  ) : error ? (
+    <p className="blank">{error}</p>
+  ) : null
+})
+type FrameProps = {
+  i: Placed
+  selection: Selection
+  live: boolean
+  move: () => void
+  region: Rect
+  zoom: number
+  scroll?: number[]
+  generation: number
+}
+function Frame({ i, selection, live, move, region, zoom, scroll, generation }: FrameProps) {
+  const [url, set] = useState<string>()
+  const [x, y, w, h] = i.world,
+    [vw, vh] = i.viewport || [Math.ceil(w), Math.ceil(h)]
+  const [ready, loaded] = useState(false)
+  useEffect(() => {
+    if (!live) return
+    let alive = true,
+      src = ''
+    local('live', { ...selection, itemId: i.id }).then((v) => {
+      src = v.url
+      if (!alive) {
+        void local('drop', { url: src })
+        return
+      }
+      set(src)
+      if (v.warnings.length) tell(v.warnings[0])
+    })
+    return () => {
+      alive = false
+      loaded(false)
+      set(undefined)
+      if (src) void local('drop', { url: src })
+    }
+  }, [live, selection.projectId, selection.revision, generation])
+  const directText = i.kind === 'text' && !i.style?.fontAsset
+  const tiles = []
+  const ratio = Math.max(w / vw, h / vh) * zoom * devicePixelRatio
+  const scale = ratio <= 0.25 ? 0.25 : ratio <= 0.5 ? 0.5 : ratio <= 1.45 ? 1 : 2
+  const tw = Math.min(vw, Math.round(2560 / scale)),
+    th = Math.min(vh, Math.round(2560 / scale))
+  const [l, t, cw, ch] = intersect(region, i.masked || i.world)
+  const [cx, cy, cw2, ch2] = i.masked || i.world
+  const mask = i.masked
+    ? 'inset(' + (cy - y) + 'px ' + (x + w - cx - cw2) + 'px ' + (y + h - cy - ch2) + 'px ' + (cx - x) + 'px)'
+    : undefined
+  if (!directText && (!live || !ready))
+    for (
+      let a = Math.max(0, Math.floor(((l - x) * vw) / w / tw) * tw);
+      a < Math.min(vw, ((l + cw - x) * vw) / w);
+      a += tw
+    )
+      for (
+        let b = Math.max(0, Math.floor(((t - y) * vh) / h / th) * th);
+        b < Math.min(vh, ((t + ch - y) * vh) / h);
+        b += th
+      ) {
+        const tile = [a, b, Math.min(tw, vw - a), Math.min(th, vh - b)]
+        const request = { ...selection, itemId: i.id, tile, scale, scroll }
+        const cacheKey = JSON.stringify([
+          generation,
+          selection.projectId,
+          (i as Placed & { paint: string }).paint,
+          tile,
+          scale,
+          scroll,
+        ])
+        tiles.push(
+          <Tile
+            key={cacheKey}
+            cacheKey={cacheKey}
+            request={request}
+            x={(a * w) / vw}
+            y={(b * h) / vh}
+            w={(tile[2] * w) / vw}
+            h={(tile[3] * h) / vh}
+          />,
+        )
+      }
+  return (
+    <div
+      data-frame={i.id}
+      className={'frame ' + i.kind}
+      style={{ left: x, top: y, width: w, height: h, clipPath: mask }}
+      onPointerEnter={move}
+    >
+      {directText ? (
+        <div
+          style={{
+            ...itemStyle(i),
+            width: vw,
+            height: vh,
+            transformOrigin: '0 0',
+            transform: 'scale(' + w / vw + ',' + h / vh + ')',
+          }}
+        >
+          {i.text}
+        </div>
+      ) : (
+        tiles
+      )}
+      {live && url && (
+        <iframe
+          title={i.name || i.id}
+          sandbox="allow-scripts"
+          src={url}
+          onLoad={(e) => {
+            loaded(true)
+            if (scroll)
+              e.currentTarget.contentWindow?.postMessage(
+                { workmat: 'restore', x: scroll[0], y: scroll[1] },
+                '*',
+              )
+          }}
+          style={{
+            width: vw,
+            height: vh,
+            transform: 'scale(' + w / vw + ',' + h / vh + ')',
+            opacity: ready ? 1 : 0,
+          }}
+        />
+      )}
+    </div>
+  )
+}
+export type Controls = {
+  fit: () => void
+  focus: (r: Rect) => void
+  mode: (t: Tool) => void
+  show: (thread: Thread) => void
+}
+type Props = {
+  selection: Selection
+  items: Placed[]
+  scene: Scene
+  comments: Thread[]
+  focus?: string
+  choose: (t: Thread) => void
+  slide: number
+  present: (n: number) => void
+  generation: number
+  hidden: boolean
+}
+type Draft = { area: Rect; scroll?: number[]; x: number; y: number; requestId: string }
+export const Canvas = forwardRef<Controls, Props>(function Canvas(
+  { selection, items, scene, comments, focus, choose, slide, present, generation, hidden },
+  ref,
+) {
+  const shell = useRef<HTMLElement>(null),
+    world = useRef<HTMLDivElement>(null),
+    zoomText = useRef<HTMLButtonElement>(null)
+  const camera = useRef<Camera>({ x: 0, y: 0, z: 1 }),
+    auto = useRef(true),
+    paint = useRef(0)
+  const [view, update] = useState<{ region: Rect; z: number }>({ region: [0, 0, 800, 600], z: 1 })
+  const [mode, setMode] = useState<Tool>('pan'),
+    [held, hold] = useState(false),
+    [live, activate] = useState(''),
+    [help, showHelp] = useState(false),
+    [menu, openMenu] = useState(false)
+  const [draft, compose] = useState<Draft>(),
+    [selectionBox, mark] = useState<Rect>()
+  const scrolls = useRef(new Map<string, number[]>())
+  const start = useRef<{ x: number; y: number; c: Camera; id: number } | undefined>(undefined)
+  const [frozen, freeze] = useState<{
+    src: string
+    left: number
+    top: number
+    width: number
+    height: number
+  }>()
+  const tool = held ? 'pan' : mode
+  const slides = scene.slides || [],
+    presenting = slide >= 0
+  const order = useMemo(() => new Map(items.map((v, k) => [v.id, k])), [items])
+  const catalog = useMemo(() => {
+    const tree = new RBush<Index>()
+    tree.load(items.map((i) => ({ ...box(i.masked || i.world), i })))
+    return tree
+  }, [items])
+  const boards = useMemo(
+    () =>
+      presenting
+        ? items.filter((i) => i.id === slides[slide])
+        : catalog
+            .search(box(view.region))
+            .map((e) => e.i)
+            .sort((a, b) => a.depth - b.depth || order.get(a.id)! - order.get(b.id)!),
+    [catalog, view, slide, items],
+  )
+  const visibleThreads = comments.filter((t) => !t.done || t.id === focus)
+  const located = (thread: Thread) => {
+    const r = [...anchor(thread, items)] as Rect
+    const i = items.find((v) => v.id === thread.itemId)
+    if (!i) return r
+    const scroll = scrolls.current.get(i.id) || [0, 0]
+    const [vw, vh] = i.viewport || i.world.slice(2)
+    r[0] += (((thread.scroll?.[0] || 0) - scroll[0]) * i.world[2]) / vw
+    r[1] += (((thread.scroll?.[1] || 0) - scroll[1]) * i.world[3]) / vh
+    if (!intersect([r[0], r[1], r[2] || 1, r[3] || 1], i.world).every((v, j) => j < 2 || v > 0)) return null
+    return r
+  }
+  const arrange = (force = false) => {
+    if (!world.current || !shell.current?.clientWidth) return
+    const { x, y, z } = camera.current,
+      w = shell.current.clientWidth,
+      h = shell.current.clientHeight
+    world.current.style.transform = `translate(${x}px,${y}px) scale(${z})`
+    world.current.style.setProperty('--inverse', String(1 / z))
+    const step = 20 * 2 ** Math.round(Math.log2(z) * -1) * z
+    shell.current.style.backgroundSize = step + 'px ' + step + 'px'
+    shell.current.style.backgroundPosition = (x % step) + 'px ' + (y % step) + 'px'
+    if (zoomText.current) zoomText.current.textContent = Math.round(z * 100) + '%'
+    const margin = 220
+    const region: Rect = [(-x - margin) / z, (-y - margin) / z, (w + 2 * margin) / z, (h + 2 * margin) / z]
+    update((prev) => {
+      if (
+        !force &&
+        Math.abs(Math.log(prev.z / z)) < 0.15 &&
+        Math.abs(region[0] - prev.region[0]) * z < 150 &&
+        Math.abs(region[1] - prev.region[1]) * z < 150
+      )
+        return prev
+      return { region, z }
+    })
+  }
+  const queue = () => {
+    if (!paint.current)
+      paint.current = requestAnimationFrame(() => {
+        paint.current = 0
+        arrange()
+      })
+  }
+  const center = (r: Rect, pad = 64, fit = false) => {
+    const el = shell.current
+    if (!el?.clientWidth) return
+    const [x, y, w, h] = r,
+      W = el.clientWidth,
+      H = el.clientHeight
+    const z = clamp(
+      Math.min((W - 2 * pad) / Math.max(w, 1), (H - (presenting ? 85 : 158)) / Math.max(1, h)),
+      0.05,
+      fit ? 2 : 4,
+    )
+    camera.current = { x: (W - w * z) / 2 - x * z, y: (H - h * z) / 2 - y * z - 10, z }
+    auto.current = fit
+    arrange(true)
+  }
+  const fit = () =>
+    center(
+      bounds(
+        (presenting ? items.filter((i) => i.id === slides[slide]) : items).map((i) => i.masked || i.world),
+      ),
+      presenting ? 20 : Math.min(72, innerWidth * 0.052),
+      true,
+    )
+  const zoom = (
+    factor: number,
+    px = shell.current!.clientWidth / 2,
+    py = shell.current!.clientHeight / 2,
+  ) => {
+    const { x, y, z } = camera.current,
+      nz = clamp(z * factor, 0.05, 4)
+    auto.current = false
+    camera.current = { x: px - ((px - x) * nz) / z, y: py - ((py - y) * nz) / z, z: nz }
+    queue()
+  }
+  const change = (next: Tool) => {
+    if (next === 'comment' && mode === 'cursor' && live) {
+      const b = shell.current!.getBoundingClientRect()
+      const frame = shell.current!.querySelector('iframe')?.getBoundingClientRect()
+      if (frame) {
+        const [l, t, w, h] = intersect(
+          [b.x, b.y, b.width, b.height],
+          [frame.x, frame.y, frame.width, frame.height],
+        )
+        const { x, y, z } = camera.current
+        if (w >= 1 && h >= 1)
+          local('freeze', { rect: [l, t, w, h] }).then((src) =>
+            freeze({ src, left: (l - b.x - x) / z, top: (t - b.y - y) / z, width: w / z, height: h / z }),
+          )
+      }
+    } else freeze(undefined)
+    setMode(next)
+    compose(undefined)
+    mark(undefined)
+    activate(next === 'cursor' ? boards.find((i) => i.kind === 'html')?.id || '' : '')
+    shell.current?.focus({ preventScroll: true })
+  }
+  useImperativeHandle(ref, () => ({
+    fit,
+    focus: (r) => center(r),
+    mode: change,
+    show: (t) => {
+      const target = items.find((i) => i.id === t.itemId)
+      if (target) scrolls.current.set(target.id, t.scroll || [0, 0])
+      center(target?.world || anchor(t, items))
+    },
+  }))
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(() => {
+      if (auto.current) fit()
+      else arrange(true)
+    })
+    ro.observe(shell.current!)
+    if (auto.current) fit()
+    else arrange(true)
+    return () => ro.disconnect()
+  }, [items, slide, hidden])
+  useEffect(() => {
+    if (presenting) {
+      change('pan')
+      fit()
+    } else if (auto.current) fit()
+  }, [slide])
+  useEffect(() => {
+    scrolls.current.clear()
+    activate('')
+    freeze(undefined)
+    if (mode === 'cursor') change('pan')
+  }, [selection.revision, generation])
+  useEffect(() => {
+    if (hidden) return
+    const canvas = shell.current!
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      if (presenting) return
+      const b = canvas.getBoundingClientRect()
+      if (e.ctrlKey || e.metaKey || e.deltaMode || (Math.abs(e.deltaY) >= 60 && !e.deltaX))
+        zoom(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX - b.left, e.clientY - b.top)
+      else {
+        auto.current = false
+        camera.current.x -= e.deltaX
+        camera.current.y -= e.deltaY
+        queue()
+      }
+    }
+    const keys = (e: KeyboardEvent) => {
+      if (
+        document.querySelector('dialog[open], .library-menu') ||
+        (e.key === ' ' &&
+          e.target instanceof HTMLButtonElement &&
+          !!e.target.closest('.library-row, .header-actions')) ||
+        (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]')) ||
+        e.metaKey ||
+        e.ctrlKey
+      )
+        return
+      key(e.key.toLowerCase())
+    }
+    const key = (k: string) => {
+      if (presenting) {
+        if (k === 'arrowleft') present((slide - 1 + slides.length) % slides.length)
+        if (k === 'arrowright' || k === ' ') present((slide + 1) % slides.length)
+        if (k === 'escape') present(-1)
+        return
+      }
+      if (k === 'escape' || k === 'h') change('pan')
+      if (k === 'v') change('cursor')
+      if (k === 'c') change('comment')
+      if (k === '0') fit()
+      if (k === '=' || k === '+') zoom(1.25)
+      if (k === '-') zoom(0.8)
+      if (k === '?') showHelp(true)
+      if (k === ' ') {
+        hold(true)
+        canvas.focus()
+      }
+    }
+    const release = () => hold(false)
+    const receive = (e: MessageEvent) => {
+      const iframe = canvas.querySelector('iframe')
+      if (!iframe || e.source !== iframe.contentWindow || !e.data || !live) return
+      const { workmat, x, y, dy } = e.data
+      if (workmat === 'key' && typeof e.data.key === 'string') key(e.data.key)
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return
+      if (workmat === 'scroll') scrolls.current.set(live, [x, y])
+      if (workmat === 'zoom' && Number.isFinite(dy)) {
+        const b = iframe.getBoundingClientRect(),
+          host = canvas.getBoundingClientRect()
+        zoom(
+          Math.exp(-dy * 0.01),
+          b.left - host.left + (x * b.width) / iframe.offsetWidth,
+          b.top - host.top + (y * b.height) / iframe.offsetHeight,
+        )
+      }
+    }
+    canvas.addEventListener('wheel', wheel, { passive: false })
+    window.addEventListener('message', receive)
+    window.addEventListener('keydown', keys)
+    window.addEventListener('keyup', release)
+    window.addEventListener('blur', release)
+    return () => {
+      canvas.removeEventListener('wheel', wheel)
+      window.removeEventListener('message', receive)
+      window.removeEventListener('keydown', keys)
+      window.removeEventListener('keyup', release)
+      window.removeEventListener('blur', release)
+    }
+  })
+  const drag = (e: Pointer) => {
+    const first = start.current
+    if (!first || first.id !== e.pointerId) return
+    const dx = e.clientX - first.x,
+      dy = e.clientY - first.y
+    if (tool === 'comment') {
+      const b = shell.current!.getBoundingClientRect(),
+        { x, y, z } = first.c
+      const pin = Math.hypot(dx, dy) < 5
+      const r: Rect = [
+        ((pin ? first.x : Math.min(first.x, e.clientX)) - b.left - x) / z,
+        ((pin ? first.y : Math.min(first.y, e.clientY)) - b.top - y) / z,
+        pin ? 0 : Math.abs(dx) / z,
+        pin ? 0 : Math.abs(dy) / z,
+      ]
+      mark(r)
+      return r
+    }
+    auto.current = false
+    camera.current = { ...first.c, x: first.c.x + dx, y: first.c.y + dy }
+    queue()
+  }
+  const down = (e: Pointer) => {
+    if (
+      (e.target as HTMLElement).closest('button,.toolbar,#message') ||
+      e.button !== 0 ||
+      presenting ||
+      draft
+    )
+      return
+    const frame = (e.target as Element).closest<HTMLElement>('.frame.html')
+    if (tool === 'cursor' && frame?.dataset.frame) {
+      activate(frame.dataset.frame)
+      return
+    }
+    start.current = { x: e.clientX, y: e.clientY, c: { ...camera.current }, id: e.pointerId }
+    shell.current!.setPointerCapture(e.pointerId)
+  }
+  const up = async (e: Pointer) => {
+    const r = drag(e)
+    start.current = undefined
+    if (r) {
+      const current = camera.current,
+        b = shell.current!.getBoundingClientRect()
+      const item = boards
+        .slice()
+        .reverse()
+        .find(
+          (i) =>
+            r[0] >= i.world[0] &&
+            r[0] < i.world[0] + i.world[2] &&
+            r[1] >= i.world[1] &&
+            r[1] < i.world[1] + i.world[3],
+        )
+      const capture = intersect(
+        [b.x, b.y, b.width, b.height],
+        [
+          r[0] * current.z + current.x + b.x - 32,
+          r[1] * current.z + current.y + b.y - 32,
+          r[2] * current.z + 64,
+          r[3] * current.z + 64,
+        ],
+      )
+      const requestId = uid()
+      await local('captureComment', { capture, id: requestId }).catch(() =>
+        tell('The comment will have coordinates only.'),
+      )
+      if (!shell.current?.classList.contains('comment')) return
+      compose({
+        area: r,
+        x: e.clientX + 10,
+        y: Math.max(8, Math.min(innerHeight - 210, e.clientY)),
+        scroll: item ? (scrolls.current.get(item.id) as [number, number]) : undefined,
+        requestId,
+      })
+    }
+  }
+  const add = async (body: string) => {
+    if (!draft || !body.trim()) return
+    const t = await local('comment', {
+      input: {
+        ...selection,
+        requestId: draft.requestId,
+        action: 'add',
+        area: draft.area,
+        scroll: draft.scroll,
+        body,
+      },
+    })
+    change('pan')
+    choose(t)
+  }
+  return (
+    <section
+      id="canvas"
+      ref={shell}
+      tabIndex={0}
+      aria-label="Project canvas"
+      className={presenting ? 'showing' : tool}
+      style={{
+        backgroundColor: scene.background || undefined,
+        backgroundImage: scene.grid === false ? 'none' : undefined,
+      }}
+      onPointerDown={down}
+      onPointerMove={drag}
+      onPointerUp={up}
+      onPointerCancel={() => {
+        start.current = undefined
+        mark(undefined)
+      }}
+      onDoubleClick={(e) => {
+        if (tool !== 'pan' || (e.target as HTMLElement).closest('button')) return
+        const b = shell.current!.getBoundingClientRect(),
+          { x, y, z } = camera.current
+        const i = catalog.search(box([(e.clientX - b.x - x) / z, (e.clientY - b.y - y) / z, 0, 0])).at(-1)
+        if (i) center(i.i.world)
+      }}
+    >
+      <div id="world" ref={world}>
+        {boards.map((i) => (
+          <Frame
+            i={i}
+            key={i.id}
+            generation={generation}
+            scroll={scrolls.current.get(i.id)}
+            region={view.region}
+            zoom={view.z}
+            live={mode === 'cursor' && live === i.id}
+            selection={selection}
+            move={() => {
+              if (tool === 'cursor' && i.kind === 'html' && document.activeElement?.tagName !== 'IFRAME')
+                activate(i.id)
+            }}
+          />
+        ))}
+        {frozen && mode === 'comment' && (
+          <img
+            className="frozen"
+            src={frozen.src}
+            style={{ left: frozen.left, top: frozen.top, width: frozen.width, height: frozen.height }}
+            alt=""
+          />
+        )}
+        {!presenting &&
+          boards
+            .filter((i) => i.world[2] * view.z > 95)
+            .map((i) => (
+              <button
+                key={i.id}
+                className="tag"
+                style={{ left: i.world[0], top: i.world[1] }}
+                onClick={() => center(i.world)}
+              >
+                <Icon
+                  name={
+                    i.kind === 'text'
+                      ? 'text-t'
+                      : i.kind === 'image'
+                        ? 'image'
+                        : i.world[2] < 500
+                          ? 'device-mobile'
+                          : 'desktop'
+                  }
+                />
+                <span>{i.name || i.id}</span>
+                <small>{(i.viewport || i.world.slice(2)).join(' × ')}</small>
+              </button>
+            ))}
+        {!presenting &&
+          mode !== 'cursor' &&
+          visibleThreads.map((t) => {
+            const loc = located(t)
+            if (!loc) return null
+            const [x, y, w, h] = loc
+            return (
+              <div key={t.id}>
+                {w > 0 && <div className="rect" style={{ left: x, top: y, width: w, height: h }} />}
+                <button
+                  title={t.body}
+                  className={'pin ' + (focus === t.id ? 'chosen' : '')}
+                  style={{ left: x + w, top: y }}
+                  onClick={() => choose(t)}
+                >
+                  {comments.indexOf(t) + 1}
+                </button>
+              </div>
+            )
+          })}
+        {selectionBox && (
+          <div
+            className="selection"
+            style={{
+              left: selectionBox[0],
+              top: selectionBox[1],
+              width: selectionBox[2],
+              height: selectionBox[3],
+            }}
+          />
+        )}
+      </div>
+
+      {draft && (
+        <Popup
+          x={draft.x}
+          y={draft.y}
+          close={() => {
+            compose(undefined)
+            mark(undefined)
+          }}
+        >
+          <form
+            className="composer"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void add(String(new FormData(e.currentTarget).get('body')))
+            }}
+          >
+            <textarea
+              autoFocus
+              name="body"
+              required
+              placeholder="Leave a comment"
+              maxLength={12000}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') e.currentTarget.form?.requestSubmit()
+              }}
+            />
+            <div className="row">
+              <span className="hint">{draft.area.map(Math.round).join(', ')} px</span>
+              <button className="primary">Comment</button>
+            </div>
+          </form>
+        </Popup>
+      )}
+      {presenting ? (
+        <div id="message">
+          <Btn
+            name="caret-left"
+            label="Previous slide"
+            onClick={() => present((slide + slides.length - 1) % slides.length)}
+          />
+          {slide + 1} / {slides.length}
+          <Btn name="caret-right" label="Next slide" onClick={() => present((slide + 1) % slides.length)} />
+          <button onClick={() => present(-1)}>Exit</button>
+        </div>
+      ) : mode === 'comment' ? (
+        <div id="message">
+          Click to add a pin or drag to mark an area.<button onClick={() => change('pan')}>Cancel</button>
+        </div>
+      ) : null}
+      <div id="tools" className="toolbar">
+        {(
+          [
+            ['cursor', 'cursor', 'Interact with HTML (V)'],
+            ['pan', 'hand-palm', 'Pan (H)'],
+            ['comment', 'chat-circle', 'Add a pin or drag over an area (C)'],
+          ] as const
+        ).map(([key, n, title]) => (
+          <Btn key={key} name={n} label={title} active={key === tool} onClick={() => change(key)} />
+        ))}
+      </div>
+      <div id="zoom" className="toolbar">
+        <Btn name="minus" label="Zoom out" onClick={() => zoom(0.8)} />
+        <button id="scale" ref={zoomText} onClick={() => openMenu(true)} title="Zoom options" />
+        <Btn name="plus" label="Zoom in" onClick={() => zoom(1.25)} />
+        <div className="divide" />
+        <Btn name="corners-out" label="Fit canvas (0)" onClick={fit} />
+      </div>
+      {menu && (
+        <Popup x={innerWidth - 230} y={innerHeight - 370} close={() => openMenu(false)}>
+          {[5, 25, 50, 75, 100, 150, 200, 400].map((v) => (
+            <button
+              key={v}
+              onClick={() => {
+                zoom(v / 100 / camera.current.z)
+                openMenu(false)
+              }}
+            >
+              {v}%
+            </button>
+          ))}
+        </Popup>
+      )}
+      <button className="ib" id="help" title="Canvas shortcuts" onClick={() => showHelp(true)}>
+        <Icon name="question" />
+      </button>
+      {help && !hidden && (
+        <Modal title="Canvas shortcuts" close={() => showHelp(false)}>
+          {[
+            ['Interact with HTML', 'V'],
+            ['Pan', 'H or Space'],
+            ['Comment', 'C'],
+            ['Fit', '0'],
+            ['Zoom', '+ / −'],
+            ['Change slide', '← / →'],
+            ['Return to Pan', 'Esc'],
+          ].map(([label, k]) => (
+            <div key={k} className="row shortcut">
+              {label}
+              <kbd>{k}</kbd>
+            </div>
+          ))}
+          <h3>Items</h3>
+          <div className="itemList">
+            {items.map((i) => (
+              <button
+                key={i.id}
+                onClick={() => {
+                  center(i.world)
+                  showHelp(false)
+                }}
+              >
+                {i.name || i.id}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </section>
+  )
+})

@@ -1,0 +1,52 @@
+name: Desktop checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - if: runner.os == 'Windows'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run schemas
+      - name: Check generated schemas and workspace
+        shell: bash
+        run: |
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+      - if: runner.os == 'macOS'
+        run: npm run package:mac:local
+      - if: runner.os == 'Windows'
+        run: npm run package:windows
+      - name: Exercise packaged app
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            export WORKMAT_BINARY="$PWD/release/mac-arm64/Workmat.app/Contents/MacOS/Workmat"
+          else
+            export WORKMAT_BINARY="$(cygpath -w "$PWD/release/win-unpacked/Workmat.exe")"
+          fi
+          node tests/mcp.cjs
+          node tests/protocol.cjs
+          node tests/connections.cjs
+          node tests/desktop.cjs
+          node tests/settings.cjs
+          node tests/library.cjs
+          node tests/components.cjs
+          node tests/exchange.cjs

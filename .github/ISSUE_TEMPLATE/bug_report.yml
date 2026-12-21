@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a problem that you can reproduce.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues, follow the [private reporting instructions](https://github.com/RyanFitzgerald/workmat/blob/main/SECURITY.md).
+        Use sample data. Remove client keys, connection references, local paths, and personal information.
+  - type: input
+    id: environment
+    attributes:
+      label: Workmat version and operating system
+      placeholder: "0.1.0, Windows 11 x64, built from source"
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and version, if relevant
+      description: Include the transport and permissions. Keep the configuration file private.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with an example project if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+      description: Include any error text after you remove private details.
+    validations:
+      required: true

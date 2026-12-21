@@ -1,0 +1,181 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "id",
+    "name",
+    "version",
+    "readme",
+    "tokens",
+    "css",
+    "fonts",
+    "assets",
+    "components"
+  ],
+  "definitions": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "file": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*\\.[a-zA-Z0-9]+$"
+    }
+  },
+  "properties": {
+    "format": {
+      "const": "workmat-system/1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "name": {
+      "$ref": "#/definitions/name"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "readme": {
+      "const": "README.md"
+    },
+    "tokens": {
+      "const": "tokens.json"
+    },
+    "css": {
+      "const": "tokens.css"
+    },
+    "fonts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "family",
+          "weight"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "file"
+            ]
+          },
+          {
+            "required": [
+              "hostedFamily"
+            ]
+          }
+        ],
+        "properties": {
+          "family": {
+            "$ref": "#/definitions/name"
+          },
+          "weight": {
+            "type": "string",
+            "pattern": "^[1-9]00( [1-9]00)?$"
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*\\.woff2$"
+          },
+          "hostedFamily": {
+            "$ref": "#/definitions/name"
+          }
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "file",
+          "background"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "#/definitions/name"
+          },
+          "file": {
+            "$ref": "#/definitions/file"
+          },
+          "background": {
+            "enum": [
+              "light",
+              "dark"
+            ]
+          }
+        }
+      }
+    },
+    "components": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "script",
+            "stylesheet",
+            "exports",
+            "props"
+          ],
+          "properties": {
+            "script": {
+              "$ref": "#/definitions/file"
+            },
+            "stylesheet": {
+              "$ref": "#/definitions/file"
+            },
+            "exports": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/definitions/name"
+              }
+            },
+            "props": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "object",
+                "description": "Property schema per export. Add title, category and description for the catalog. Put preview values in properties.*.default or the first examples object.",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "category": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 1200
+                  },
+                  "examples": {
+                    "type": "array",
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

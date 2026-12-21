@@ -1,0 +1,4 @@
+interface:
+  display_name: "Workmat"
+  short_description: "Build and review a local Workmat canvas"
+  default_prompt: "Use $workmat to review open comments and verify the requested changes on my canvas."
