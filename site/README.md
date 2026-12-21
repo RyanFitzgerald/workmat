@@ -20,7 +20,7 @@ Copy [the example settings](.env.example) to `site/.env` or set these public var
 | `PUBLIC_MACOS_DOWNLOAD_URL` | macOS disk image for Apple silicon |
 | `PUBLIC_WINDOWS_DOWNLOAD_URL` | Windows installer for x64 |
 
-Set each variable to the full public HTTPS URL of the installer. Do not include access tokens. If a URL is empty, the corresponding button opens the setup instructions for that platform. Rebuild the site after you change a URL.
+Set each variable to the full public HTTPS URL of the installer. Do not include access tokens. The installer links appear in the docs. If a URL is empty, the docs direct users to the source setup instructions. The main page links to GitHub. Rebuild the site after you change a URL.
 
 ## Static build
 

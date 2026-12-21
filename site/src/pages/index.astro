@@ -1,9 +1,9 @@
 ---
 import Layout from '../layouts/Layout.astro'
-import Icon from '../components/Icon.astro'
+import GitHubMark from '../components/GitHubMark.astro'
 import Canvas from '../components/Canvas.astro'
 import Features from '../components/Features.astro'
-import { downloads } from '../config'
+import { github } from '../config'
 ---
 
 <Layout
@@ -26,13 +26,9 @@ import { downloads } from '../config'
       <p>
         Workmat is an open-source desktop canvas to prototype, review, and refine designs with any MCP agent.
       </p>
-      <div class="downloads">
-        {downloads.map(({ platform, url, setup, icon }, i) => (
-          <a class:list={['button', { primary: !i }]} href={url || setup}>
-            <Icon name={icon} fill /> Download for {platform}
-          </a>
-        ))}
-      </div>
+      <a class="button primary" href={github}>
+        <GitHubMark size={22} /> View on GitHub
+      </a>
       {['Claude Code', 'Codex'].map((name) => (
         <div class="agent" aria-hidden="true">
           <svg width="36" height="38" viewBox="0 0 36 38">
@@ -106,10 +102,9 @@ import { downloads } from '../config'
     letter-spacing: -0.025em;
     text-wrap: balance;
   }
-  .downloads {
-    display: flex;
-    gap: 14px;
-    justify-content: center;
+  .button {
+    width: fit-content;
+    margin-inline: auto;
   }
   .agent {
     position: absolute;
@@ -186,13 +181,7 @@ import { downloads } from '../config'
       font-size: 17px;
       margin: 24px auto;
     }
-    .downloads {
-      flex-direction: column;
-      gap: 10px;
-      align-items: center;
-    }
     .button {
-      width: min(285px, 100%);
       height: 48px;
     }
   }
