@@ -52,13 +52,16 @@ const { join } = require('node:path')
     await checkHeader('light')
     const pin = await p.locator('#world .pin').first()
     const initial = await pin.evaluate((el) => [el.style.left, el.style.top].map(parseFloat))
-    for (const percent of [5, 100, 400]) {
+    const setZoom = async (percent) => {
       await p.click('#scale')
       await p
         .locator('#popup button')
         .filter({ hasText: new RegExp('^' + percent + '%$') })
         .click()
       await p.waitForFunction((z) => document.querySelector('#scale').textContent === z + '%', percent)
+    }
+    for (const percent of [5, 100, 400]) {
+      await setZoom(percent)
       const actual = await pin.evaluate((el) => {
         const world = document.getElementById('world')
         const parent = world.getBoundingClientRect(),
@@ -206,6 +209,30 @@ const { join } = require('node:path')
     await p.keyboard.press('Escape')
     await p.waitForSelector('#canvas:not(.showing)')
     assert.deepEqual(await canvas(), editor)
+    const labels = await client('project_manage', { action: 'create', name: 'Label spacing' })
+    await client('scene_apply', {
+      projectId: labels.id,
+      baseRevision: labels.revision,
+      requestId: 'labels',
+      operations: [
+        { op: 'create', kind: 'text', id: 'note', rect: [0, -80, 1440, 40], text: '01 / Upcoming' },
+        { op: 'create', kind: 'html', id: 'desktop', rect: [0, 0, 1440, 320], html: '<p>Upcoming</p>' },
+        { op: 'create', kind: 'text', id: 'caption', rect: [1500, -48, 390, 40], text: 'Mobile' },
+        { op: 'create', kind: 'html', id: 'mobile', rect: [1500, 0, 390, 320], html: '<p>Mobile</p>' },
+      ],
+    })
+    await p.locator('.project').filter({ hasText: 'Label spacing' }).click()
+    const tag = p.locator('#world .tag').filter({ hasText: 'desktop' })
+    await setZoom(100)
+    const normal = await tag.boundingBox()
+    for (const percent of [200, 100, 50, 25]) {
+      await setZoom(percent)
+      const label = await tag.boundingBox()
+      const note = await p.locator('[data-frame="note"]').boundingBox()
+      assert.equal(label.height, normal.height * Math.min(1, percent / 100))
+      assert(label.y >= note.y + note.height, 'Frame label covered text at ' + percent + '%')
+      assert.equal(await p.locator('#world .tag').count(), 1, 'No room for a label above the mobile frame')
+    }
     await p.getByText('Agent access', { exact: true }).first().click()
     await p.waitForSelector('.client-list')
     await shot('access')

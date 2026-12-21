@@ -644,21 +644,26 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
           />
         )}
         {!presenting &&
-          boards
-            // Text labels itself. A tag above it would cover the item stacked just above.
-            .filter((i) => i.kind !== 'text' && i.world[2] * view.z > 95)
-            .map((i) => (
+          boards.map((i) => {
+            const [x, y, w] = i.world
+            if (i.kind === 'text' || w * view.z <= 95) return null
+            // Reserve the tag's largest footprint in canvas coordinates, including the gap below it.
+            const maxWidth = Math.min(w, 430)
+            if (catalog.search(box([x, y - 29, maxWidth, 29])).some((entry) => entry.i.kind === 'text'))
+              return null
+            return (
               <button
                 key={i.id}
-                className="tag"
-                style={{ left: i.world[0], top: i.world[1] }}
+                className={w < 180 ? 'tag short' : 'tag'}
+                style={{ left: x, top: y, maxWidth }}
                 onClick={() => center(i.world)}
               >
                 <Icon name={i.kind === 'image' ? 'image' : i.world[2] < 500 ? 'device-mobile' : 'desktop'} />
                 <span>{i.name || i.id}</span>
                 <small>{(i.viewport || i.world.slice(2)).join(' × ')}</small>
               </button>
-            ))}
+            )
+          })}
         {!presenting &&
           mode !== 'cursor' &&
           visibleThreads.map((t) => {

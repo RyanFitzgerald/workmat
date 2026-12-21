@@ -27,9 +27,11 @@ body {
   height: 100%;
 }
 #world .tag {
-  transform: scale(var(--inverse)) translateY(-29px);
+  /* Shrink with the frame below 100% and stay at normal size above it. */
+  transform: scale(min(1, var(--inverse))) translateY(-29px);
   transform-origin: 0 0;
-  max-width: 430px;
+  width: max-content;
+  overflow: hidden;
   pointer-events: auto;
   border-radius: 4px;
 }

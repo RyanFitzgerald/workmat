@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- Frame names and dimensions shrink with the canvas when you zoom out. Workmat hides the label if there is too little space above the frame for both the label and the canvas text.
+
 ## 0.1.3
 
 - `workmat_link` also returns a `web` link on `http://127.0.0.1:47392`. Terminals and chat apps that do not open `workmat://` links make it clickable. It opens the app only for a link the user opened.
