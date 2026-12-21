@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { System } from '../core/systems'
 import {
+  bundleApproved,
   componentInfo,
   humanName,
   label,
@@ -242,7 +243,7 @@ export function Components({
   update: (p: Prefs) => void
   children: ReactNode
 }) {
-  const allow = builtIn ? !p.disabledStarters?.includes(s.digest) : p.approved.includes(s.digest)
+  const allow = builtIn ? !p.disabledStarters?.includes(s.digest) : bundleApproved(p.approved, s)
   const [query, search] = useState(''),
     [category, filter] = useState('')
   const list = useMemo(() => {
@@ -265,7 +266,7 @@ export function Components({
         </h2>
         <div className="component-tools">
           {children}
-          <label title="Allow component code in previews and projects that use this version">
+          <label title="Allow this component code in previews and linked projects">
             Live previews
             <button
               className="server-switch"
@@ -282,7 +283,10 @@ export function Components({
       {!allow && !builtIn && (
         <div className="component-permission">
           <Icon name="info" />
-          <span>Review the files before you allow this version to run here and in linked projects.</span>
+          <span>
+            Review the script before you allow it to run here and in linked projects. Style and token changes
+            keep the approval.
+          </span>
           <button onClick={changeApproval}>Review and allow</button>
         </div>
       )}

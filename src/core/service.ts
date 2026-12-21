@@ -15,6 +15,8 @@ import { place, overlaps } from './geometry'
 import { Store, page, changed, unique, ref, checkSystemChange } from './store'
 import { hash, json, bytes, MAX } from './files'
 import { addStarter, starterFiles } from './starter'
+import { version } from '../../package.json'
+import { bundleApproved } from './components'
 import { HtmlInboxes } from './inbox'
 import { workmatLink } from './links'
 import { linkColors } from './link-colors'
@@ -126,7 +128,7 @@ export class Service {
     if (!s.manifest.components) return 'none'
     const prefs = this.componentPrefs()
     if (starterFiles(s)) return prefs.disabledStarters?.includes(s.digest) ? 'disabled' : 'built-in'
-    return prefs.approved.includes(s.digest) ? 'approved' : 'needs-approval'
+    return bundleApproved(prefs.approved, s) ? 'approved' : 'needs-approval'
   }
   call(tool: Tool, args: unknown, g: Grant, crop?: Buffer): any {
     check(!this.busy, 'Workspace is moving', 'BUSY')
@@ -174,7 +176,7 @@ export class Service {
         return { url: workmatLink(db, a) }
       case 'workmat_info':
         return {
-          version: '0.1.0',
+          version,
           protocol: 'workmat/1',
           sequence: db.sequence,
           permissions: g,

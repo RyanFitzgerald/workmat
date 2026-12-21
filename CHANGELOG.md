@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Component approval covers the script and its exports. Changes to styles, tokens, the README or the version no longer need a new approval.
+- Design systems accept transparent colours (`#RRGGBBAA`) and a `gradient` token group.
+- Text on the canvas no longer shows a name tag that covered the item above it.
+- Workmat and its MCP server report the version from `package.json`.
+
 ## 0.1.0
 
 Initial source release for macOS on Apple silicon and Windows x64.

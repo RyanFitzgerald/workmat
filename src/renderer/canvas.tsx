@@ -645,7 +645,8 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
         )}
         {!presenting &&
           boards
-            .filter((i) => i.world[2] * view.z > 95)
+            // Text labels itself. A tag above it would cover the item stacked just above.
+            .filter((i) => i.kind !== 'text' && i.world[2] * view.z > 95)
             .map((i) => (
               <button
                 key={i.id}
@@ -653,17 +654,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
                 style={{ left: i.world[0], top: i.world[1] }}
                 onClick={() => center(i.world)}
               >
-                <Icon
-                  name={
-                    i.kind === 'text'
-                      ? 'text-t'
-                      : i.kind === 'image'
-                        ? 'image'
-                        : i.world[2] < 500
-                          ? 'device-mobile'
-                          : 'desktop'
-                  }
-                />
+                <Icon name={i.kind === 'image' ? 'image' : i.world[2] < 500 ? 'device-mobile' : 'desktop'} />
                 <span>{i.name || i.id}</span>
                 <small>{(i.viewport || i.world.slice(2)).join(' × ')}</small>
               </button>

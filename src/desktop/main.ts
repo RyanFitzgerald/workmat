@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process'
 import { z } from 'zod'
 import { parseLink } from '../core/links'
 import { starterFiles } from '../core/starter'
+import { bundleKey } from '../core/components'
 import { Service } from '../core/service'
 import { visible } from '../core/geometry'
 import { Store } from '../core/store'
@@ -287,7 +288,7 @@ async function local(action: string, a: any) {
             s.items.some((i) => i.html?.includes('data-wm-component'))
           ) {
             warnings.add(
-              workspace.conf.approved.includes(sys.digest)
+              service.componentRuntime(sys) === 'approved'
                 ? 'A recipient must approve the linked components.'
                 : 'The linked components are blocked in this workspace.',
             )
@@ -329,7 +330,7 @@ async function local(action: string, a: any) {
       })
       if (response.response === 2) return
       if (response.response === 0)
-        workspace.save({ approved: [...new Set([...workspace.conf.approved, sys.digest])] })
+        workspace.save({ approved: [...new Set([...workspace.conf.approved, bundleKey(sys)])] })
       const id = examples(db, assets)
       emit({ open: 'project', id })
       return id
@@ -460,24 +461,25 @@ async function local(action: string, a: any) {
         if (!a.allow) disabledStarters.push(s.digest)
         workspace.save({ disabledStarters })
       } else {
-        const approved = workspace.conf.approved.filter((d) => d !== s.digest)
+        const key = bundleKey(s)
+        const approved = workspace.conf.approved.filter((d) => d !== s.digest && d !== key)
         if (a.allow) {
           const { response } = await dialog.showMessageBox(win!, {
             type: 'warning',
-            message: 'Allow this component bundle to run in previews?',
+            message: 'Allow this component code to run in previews?',
             detail:
               s.name +
               ' ' +
               s.version +
-              '\nSHA-256 ' +
-              s.digest +
-              '\n\nOnly allow code you have reviewed. This build has not passed independent security review.',
-            buttons: ['Cancel', 'Allow this version'],
+              '\nScript SHA-256 ' +
+              s.files[s.manifest.components.script] +
+              '\n\nThis also covers later versions with the same script and exports. Style and token changes keep it. Only allow code you have reviewed. This build has not passed independent security review.',
+            buttons: ['Cancel', 'Allow this code'],
             defaultId: 0,
             cancelId: 0,
           })
           if (response !== 1) return prefs()
-          approved.push(s.digest)
+          approved.push(key)
         }
         workspace.save({ approved })
       }

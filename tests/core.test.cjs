@@ -15,6 +15,7 @@ const {
   scene,
   anchor,
   visible,
+  bundleKey,
 } = require('../test-results/core.cjs')
 function sandbox(t) {
   const dir = mkdtempSync(join(tmpdir(), 'workmat-'))
@@ -164,6 +165,28 @@ test('system authoring, upgrades, pins, CSS and independent archive import', (t)
     assert.equal(ref.id, name)
   }
 })
+test('tokens accept alpha colors and gradients but nothing that escapes the declaration', (t) => {
+  const { call } = sandbox(t)
+  const { example } = call('system_guide')
+  const apply = (tokens) => call('system_apply', { ...example, tokens, requestId: 'tokens', baseDraft: 0 })
+  for (const gradient of [
+    'linear-gradient(#fff, #000);}body{display:none',
+    'linear-gradient(red, var(--x))',
+    'url(x)',
+    'linear-gradient(#000 /* x */)',
+  ])
+    assert.throws(() => apply({ gradient: { hero: gradient } }), /must match pattern/)
+  assert.throws(() => apply({ color: { ink: '#12345' } }), /must match pattern/)
+  apply({
+    color: { ink: '#1B211A80' },
+    gradient: {
+      hero: 'linear-gradient(135deg, #0F172A 0%, #1E3A8A80 100%)',
+      glow: 'radial-gradient(circle at 30% 20%, #FFFFFF33, #00000000)',
+    },
+  })
+  const { tokens } = call('system_read', { systemId: example.manifest.id, draft: true })
+  assert.equal(tokens.gradient.hero, 'linear-gradient(135deg, #0F172A 0%, #1E3A8A80 100%)')
+})
 test('starter components are optional, editable, scoped and portable', (t) => {
   const { call, service } = sandbox(t),
     other = sandbox(t)
@@ -196,6 +219,17 @@ test('starter components are optional, editable, scoped and portable', (t) => {
     modified.files[file] = hash('changed')
     assert.equal(service.componentRuntime(modified), 'needs-approval')
   }
+  // Approval follows the script and exports. A restyle or a new version keeps it.
+  const custom = read()
+  custom.files[c.script] = hash('custom')
+  const approved = [bundleKey(custom)]
+  service.componentPrefs = () => ({ approved })
+  Object.assign(custom.files, { [c.stylesheet]: hash('restyled') })
+  custom.digest = hash('next version')
+  assert.equal(service.componentRuntime(custom), 'approved')
+  custom.files[c.script] = hash('new code')
+  assert.equal(service.componentRuntime(custom), 'needs-approval')
+  service.componentPrefs = () => ({ approved: [] })
   const bundle = { [c.script]: files[c.script], [c.stylesheet]: files[c.stylesheet] }
   const edit = { ...initial, manifest, files: bundle, requestId: 'rename', baseDraft: draft.draft }
   assert.throws(() =>

@@ -227,7 +227,9 @@ export function DesignSystem({
               <p className="intro">Select a token to copy its CSS variable.</p>
               {Object.entries(s.tokens).map(([group, values]) => (
                 <section key={group}>
-                  <h3>{group === 'color' ? 'Color' : group === 'spacing' ? 'Spacing' : 'Corner radius'}</h3>
+                  <h3>
+                    {{ color: 'Color', gradient: 'Gradient', spacing: 'Spacing' }[group] || 'Corner radius'}
+                  </h3>
                   <div className="tokenGrid">
                     {Object.entries(values as Record<string, string>).map(([k, v]) => (
                       <button

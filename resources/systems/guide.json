@@ -7,13 +7,13 @@
     "For a new system, get the source guide, licensed fonts and original artwork. Identify missing files. Do not invent brand values or redraw marks.",
     "Write README.md. Specify voice, allowed foreground and background pairs, typography, logo use, component states and exceptions. Label choices that need review.",
     "Register local files with asset_put using systemId. Pass a map from each declared filename to its asset ID with system_apply. Workmat generates tokens.css.",
-    "Use unique lower-case token names across all groups. Publish surface-100 as --surface-100. Read it as var(--surface-100).",
+    "Use unique lower-case token names across all groups. Publish surface-100 as --surface-100. Read it as var(--surface-100). Colors are #RRGGBB or #RRGGBBAA. Put gradients in the gradient group with hex stops, such as linear-gradient(135deg, #0F172A 0%, #1E3A8A80 100%), and use them as backgrounds.",
     "Supply local WOFF2 files or an approved hosted family. Document each weight, license and offline fallback.",
     "For a product UI library, cover actions, form controls, navigation, data display and feedback. Give each export a short title, category, description and preview values. Keep a token-only brief free of executable code.",
     "With a bundle, declare the JavaScript and CSS files, exports and accepted properties. Use only listed exports. Without a bundle, use native HTML and CSS variables.",
     "Workmat loads tokens.css and the enabled component bundle automatically in linked HTML frames. Use data-wm-component and data-wm-props only. Never add script tags or stylesheet links for these files.",
     "Use componentStarter.components[].exampleProps and choices. For Base.badge and Base.alert, tone 'error' uses the 'danger' colour token. For Base.tabs, selected is a label, not an index.",
-    "Check system_read.componentRuntime. Built-in and approved components work even when pageScripts is false. For needs-approval or disabled, use workmat_link with systemId, version and components:true to show the user Live previews. Keep the component markup.",
+    "Check system_read.componentRuntime. Built-in and approved components work even when pageScripts is false. For needs-approval or disabled, use workmat_link with systemId, version and components:true to show the user Live previews. Keep the component markup. Approval covers the script and its exports. Changes to CSS, tokens, README or version keep it. Batch script changes so the user approves once.",
     "Validate the draft, file rights and warnings before system_publish. Publishing removes the draft. Call system_read with systemId set to the returned id, plus version and digest. Omit draft. Use systemId alone for the latest publication.",
     "Use CSS variables in every screen. When applying a system to existing screens, preview system_bind with linkColors:true and preview:true. Commit with linkColors:true. Pinning alone leaves fixed colors unchanged.",
     "Check the colors report and framesWithoutVariables. Read the source for each affected screen. Resolve duplicate color values by role with scene_apply. Verify the variables for colors, spacing and radius.",
@@ -91,7 +91,8 @@
       "size":{"type":"object","propertyNames":{"$ref":"#/definitions/name"},"minProperties":1,"additionalProperties":{"type":"string","pattern":"^[0-9]+(\\.[0-9]+)?px$"}}
     },
     "properties":{
-      "color":{"type":"object","propertyNames":{"$ref":"#/definitions/name"},"minProperties":1,"additionalProperties":{"type":"string","pattern":"^#[a-fA-F0-9]{6}$"}},
+      "color":{"type":"object","propertyNames":{"$ref":"#/definitions/name"},"minProperties":1,"additionalProperties":{"type":"string","pattern":"^#[a-fA-F0-9]{6}([a-fA-F0-9]{2})?$"}},
+      "gradient":{"type":"object","propertyNames":{"$ref":"#/definitions/name"},"minProperties":1,"additionalProperties":{"type":"string","maxLength":300,"pattern":"^(repeating-)?(linear|radial|conic)-gradient\\([a-zA-Z0-9#%., -]+\\)$"}},
       "spacing":{"$ref":"#/definitions/size"},
       "radius":{"$ref":"#/definitions/size"}
     }

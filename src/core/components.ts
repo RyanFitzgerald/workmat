@@ -50,3 +50,12 @@ export function componentInfo(key: string, schema: ComponentSchema) {
   }
 }
 export type ComponentInfo = ReturnType<typeof componentInfo>
+
+// Live-preview approval covers the code that runs: the script bytes and its callable exports.
+// CSS, tokens, README and version can change without a new approval. Pages already carry their own CSS.
+type Bundled = { digest: string; files: Record<string, string>; manifest: any }
+export const bundleKey = (s: Bundled) =>
+  s.files[s.manifest.components.script] + ':' + s.manifest.components.exports.join(',')
+// Older workspaces stored the whole system digest.
+export const bundleApproved = (approved: string[], s: Bundled) =>
+  approved.includes(bundleKey(s)) || approved.includes(s.digest)

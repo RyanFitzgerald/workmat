@@ -6,6 +6,7 @@ import { createServer as httpServer } from 'node:http'
 import { lstatSync, rmSync, chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { hash } from '../core/files'
+import { version } from '../../package.json'
 import { check, failure, type Tool, type Grant } from '../core/contract'
 import { Service, toolsFor } from '../core/service'
 
@@ -22,7 +23,7 @@ function ensureSocketDirectory(path: string) {
   chmodSync(dir, 0o700)
 }
 export function server(service: Service, grant: () => Grant | undefined) {
-  const server = new Server({ name: 'workmat', version: '0.1.0' }, { capabilities: { tools: {} } })
+  const server = new Server({ name: 'workmat', version }, { capabilities: { tools: {} } })
   server.setRequestHandler('tools/list', async () => ({ tools: toolsFor(grant()) as any }))
   server.setRequestHandler('tools/call', async (req) => {
     try {
