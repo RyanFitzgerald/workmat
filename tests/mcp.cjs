@@ -96,10 +96,10 @@ const { PDFDocument } = require('pdf-lib')
       50,
     )
     await a('comment_write', { projectId, action: 'resolve', commentId: t.id })
-    const { url: frameLink } = await a('workmat_link', { ...target, revision: 3 })
+    const { web } = await a('workmat_link', { ...target, revision: 3 })
     const follow = (url) =>
       app.evaluate(({ app }, url) => app.emit('open-url', { preventDefault() {} }, url), url)
-    await follow(frameLink)
+    assert.equal((await fetch(web)).status, 200)
     await page.getByText('Viewing revision 3').waitFor()
     await page.waitForFunction(() => {
       const world = document.querySelector('#world')

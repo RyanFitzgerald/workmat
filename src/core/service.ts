@@ -117,6 +117,7 @@ export class Service {
   uploads = new Map<string, Buffer>()
   preview?: Preview
   changed?: (kind: string, subject?: string) => void
+  linkOrigin?: string
   busy = false
   constructor(
     public store: Store,
@@ -172,8 +173,10 @@ export class Service {
       viewKey = g.id + ':' + key
     if (key) db.getProject(key)
     switch (tool) {
-      case 'workmat_link':
-        return { url: workmatLink(db, a) }
+      case 'workmat_link': {
+        const url = workmatLink(db, a)
+        return { url, ...(this.linkOrigin && { web: this.linkOrigin + url.slice('workmat:/'.length) }) }
+      }
       case 'workmat_info':
         return {
           version,

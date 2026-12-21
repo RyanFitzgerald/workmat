@@ -72,6 +72,10 @@ test('launcher keeps the same executable path after a move and respects other co
         version + ' mcp --stdio',
       )
     }
+    // Agents probe the command from sandboxes where Electron aborts: answer before launching it.
+    assert.match(execFileSync(bin, ['--help'], { encoding: 'utf8' }), /^Usage: workmat/)
+    assert.throws(() => execFileSync(bin, ['--version'], { stdio: 'pipe' }), { status: 2 })
+    assert.equal(execFileSync(bin, ['workmat://project/a'], { encoding: 'utf8' }), 'two workmat://project/a ')
     const saved = process.env.PATH
     try {
       await enableCommand(ws, rt)

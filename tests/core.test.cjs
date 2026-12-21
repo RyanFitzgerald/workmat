@@ -620,3 +620,34 @@ test('desktop links check grants, revision, visibility and route syntax', (t) =>
   call('project_manage', { projectId, action: 'archive' })
   assert.throws(() => call('workmat_link', { projectId }), /Trash/)
 })
+test('http links open the app only for a navigation a person started', async (t) => {
+  const { linkServer } = require('../test-results/core.cjs')
+  const { request } = require('node:http')
+  const { service, create, call } = sandbox(t)
+  const projectId = create()
+  const opened = []
+  const server = linkServer(0, (url) => opened.push(url))
+  t.after(() => server.close())
+  await new Promise((r) => server.once('listening', r))
+  const origin = 'http://127.0.0.1:' + server.address().port
+  assert.equal(call('workmat_link', { projectId }).web, undefined)
+  service.linkOrigin = origin
+  const { url, web } = call('workmat_link', { projectId })
+  assert.equal(web, origin + '/project/' + projectId)
+  const get = (path, headers = {}) =>
+    new Promise((resolve, reject) =>
+      request(origin + path, { headers }, (res) => resolve(res.resume().statusCode))
+        .on('error', reject)
+        .end(),
+    )
+  const path = web.slice(origin.length)
+  const clicked = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }
+  assert.equal(await get(path, { 'sec-fetch-site': 'none' }), 200)
+  assert.equal(await get(path, clicked), 200)
+  assert.equal(await get(path, { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' }), 404)
+  assert.equal(await get(path, { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' }), 404)
+  assert.equal(await get(path, { host: 'evil.test:' + server.address().port }), 404)
+  assert.equal(await get(path + '?x=1'), 404)
+  assert.equal(await get('/approve/x'), 404)
+  assert.deepEqual(opened, [url, url])
+})

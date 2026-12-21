@@ -87,7 +87,7 @@ Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/m
 
 ## Desktop links
 
-Call `workmat_link` and give the user the returned `url`. The tool checks access and the target. It leaves the current view in place. A link opens the installed app on the same computer and requires the same library. It carries no credentials. Export a project to share it with another computer.
+Call `workmat_link` and give the user the returned `web` link, or `url` when `web` is absent. `url` uses the `workmat://` scheme. Many terminals and chat apps do not make that scheme clickable. `web` is the same route on `http://127.0.0.1:47392`. The app serves it only on this computer. It opens a target only for a link the user opened in a browser, so web pages cannot trigger it. If the port is taken, `web` is absent. The tool checks access and the target. It leaves the current view in place. A link opens the installed app on the same computer and requires the same library. It carries no credentials. Export a project to share it with another computer.
 
 | Input | Result |
 | --- | --- |

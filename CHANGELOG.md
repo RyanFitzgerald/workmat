@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- `workmat_link` also returns a `web` link on `http://127.0.0.1:47392`. Terminals and chat apps that do not open `workmat://` links make it clickable. It opens the app only for a link the user opened.
+- The `workmat` command answers `--help` and unknown arguments itself. Agents that tried it in a sandboxed shell no longer crash the app.
+
 ## 0.1.2
 
 - Component approval covers the script and its exports. Changes to styles, tokens, the README or the version no longer need a new approval.

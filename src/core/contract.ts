@@ -120,7 +120,7 @@ export const tools = defs({
     {},
   ],
   workmat_link: [
-    'Get a local workmat:// link for the user. Supply projectId with optional itemId and revision, or systemId with optional version and components:true. The link opens the desktop app when clicked.',
+    'Get a local link for the user. Supply projectId with optional itemId and revision, or systemId with optional version and components:true. Returns url (workmat://) and, while the app can serve it, web (http://127.0.0.1), which more terminals and chat apps make clickable. Both open the desktop app.',
     {
       projectId: id.optional(),
       itemId: id.optional(),

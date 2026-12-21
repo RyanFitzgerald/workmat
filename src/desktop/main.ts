@@ -16,7 +16,7 @@ import { join, extname, basename } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { z } from 'zod'
-import { parseLink } from '../core/links'
+import { parseLink, linkServer, linkPort } from '../core/links'
 import { starterFiles } from '../core/starter'
 import { bundleKey } from '../core/components'
 import { Service } from '../core/service'
@@ -48,7 +48,9 @@ let win: BrowserWindow | null = null,
   service: Service,
   docs: Documents,
   preview: Preview
-let closeSocket: (() => void) | undefined, http: ReturnType<typeof loopback> | undefined
+let closeSocket: (() => void) | undefined,
+  http: ReturnType<typeof loopback> | undefined,
+  links: ReturnType<typeof linkServer> | undefined
 let clients = 0,
   closing = false,
   idle: NodeJS.Timeout | undefined
@@ -649,6 +651,10 @@ async function boot() {
     (handle) => unlock(workspace, safeStorage, handle),
   )
   if (workspace.conf.port) handleHttp(workspace.conf.port)
+  // A taken port only drops the http form of links. Test profiles use a free port.
+  links = linkServer(isolated ? 0 : linkPort, followLink)
+  links.on('listening', () => (service.linkOrigin = 'http://127.0.0.1:' + (links!.address() as any).port))
+  links.on('error', () => (links = undefined))
   if (!serviceOnly || pendingLink) openWindow()
   else {
     app.dock?.hide()
@@ -746,6 +752,7 @@ else {
     closing = true
     closeSocket?.()
     http?.close()
+    links?.close()
     preview?.clear()
     service?.inboxes.clear()
     service?.store.close()

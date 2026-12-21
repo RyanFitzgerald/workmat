@@ -39,6 +39,14 @@ export function installLauncher(ws: Workspace, runtime: Runtime) {
         [
           '#!/bin/sh',
           '# Workmat MCP launcher',
+          // Electron aborts before any script runs when it cannot reach the display, as in an
+          // agent's sandboxed shell. Answer anything but the app's own arguments here.
+          "usage='Usage: workmat [mcp --stdio | workmat://LINK | FILE.workmat]'",
+          'case "$*" in',
+          "  ''|'mcp --stdio'|workmat:*|*.workmat) ;;",
+          '  -h|--help) echo "$usage"; exit 0 ;;',
+          '  *) echo "$usage" >&2; exit 2 ;;',
+          'esac',
           'unset ELECTRON_RUN_AS_NODE',
           ...(target.profile ? ['export WORKMAT_PROFILE=' + quote(target.profile)] : []),
           'exec ' + [target.command, ...target.args].map(quote).join(' ') + ' "$@"',
