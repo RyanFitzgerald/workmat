@@ -2,6 +2,7 @@ import { srgb } from './color'
 import { BrowserWindow, session, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
+import { availableParallelism } from 'node:os'
 import { existsSync, readFileSync } from 'node:fs'
 import { PDFDocument } from 'pdf-lib'
 import { PNG } from 'pngjs'
@@ -92,6 +93,24 @@ export class Preview {
   }
   clear() {
     for (const w of this.pool) this.destroy(w)
+    for (const l of this.lanes) l.clear()
+  }
+  busy() {
+    return this.active > 0 || this.lanes.some((l) => l.active > 0)
+  }
+  // Canvas tiles render in parallel lanes, apart from agent renders. Each frame keeps its lane so its page is reused.
+  private lanes: Preview[] = []
+  private lane = new Map<string, Preview>()
+  tile(projectId: string, s: Scene, i: Item, scale: number, tile?: Rect, scroll?: number[]) {
+    if (!this.lanes.length)
+      this.lanes = Array.from(
+        { length: Math.max(2, Math.min(6, availableParallelism() >> 1)) },
+        () => new Preview(this.store, this.docs),
+      )
+    const id = projectId + '/' + i.id
+    let l = this.lane.get(id)
+    if (!l) this.lane.set(id, (l = this.lanes[this.lane.size % this.lanes.length]))
+    return l.run(() => l.frame(projectId, s, i, 'viewer', scale, tile, scroll))
   }
   // Serialize tasks that share an interactive page. Two workers retain the most recent states.
   private tail = Promise.resolve()
@@ -125,7 +144,7 @@ export class Preview {
     const width = Math.round(tw * scale) || 1,
       height = Math.round(th * scale) || 1
     size(width, height)
-    const key = hash(json([projectId, i, s.system, client, width, height, scale]))
+    const key = hash(json([projectId, i, s.system, client]))
     let worker = this.pool.find((w) => w.key === key && !w.win.isDestroyed())
     if (reset && worker) {
       this.destroy(worker)

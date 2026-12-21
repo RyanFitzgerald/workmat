@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Canvases with many frames load faster. Workmat renders frame previews in parallel and reuses a frame's page across tiles and zoom levels.
+- **Copy ID** and **Copy link** in the project and design system menus copy an ID or `workmat://` link to give an agent.
+
 ## 0.1.4
 
 - Frame names and dimensions shrink with the canvas when you zoom out. Workmat hides the label if there is too little space above the frame for both the label and the canvas text.

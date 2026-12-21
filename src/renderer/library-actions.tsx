@@ -7,7 +7,7 @@ import type { Ref } from '../core/contract'
 
 export type LibraryItem = Project | (Ref & { name: string })
 type Anchor = { x: number; y: number; above: number; alignRight: boolean }
-type Action = 'export' | 'delete'
+type Action = 'export' | 'delete' | 'copyId' | 'copyLink'
 
 // system_list returns the most recent published version first.
 export function latestSystems<T extends Ref>(versions: T[]) {
@@ -46,7 +46,11 @@ export function LibraryActions({ item, children }: { item: LibraryItem; children
   const choose = async (action: Action) => {
     const target = menu!.item
     close()
-    if (action === 'export' && 'version' in target) {
+    if (action === 'copyId' || action === 'copyLink') {
+      const version = 'version' in target ? target.version : undefined
+      await local('copyLink', { id: target.id, version, idOnly: action === 'copyId' })
+      tell(action === 'copyId' ? 'Copied ID.' : 'Copied link.')
+    } else if (action === 'export' && 'version' in target) {
       if (await local('export', { systemId: target.id, version: target.version })) tell('Export complete.')
     } else setDialog({ item: target, action })
   }
@@ -188,6 +192,12 @@ function ActionMenu({
       <button role="menuitem" aria-label="Export" onClick={() => choose('export')}>
         <Icon name="export" /> Export
         <small>{'revision' in item ? 'Rev ' + item.revision : 'v' + item.version}</small>
+      </button>
+      <button role="menuitem" onClick={() => choose('copyId')}>
+        <Icon name="copy" /> Copy ID
+      </button>
+      <button role="menuitem" onClick={() => choose('copyLink')}>
+        <Icon name="link-simple" /> Copy link
       </button>
       <hr />
       <button role="menuitem" className="delete-action" onClick={() => choose('delete')}>

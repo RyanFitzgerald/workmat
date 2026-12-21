@@ -16,7 +16,7 @@ import { join, extname, basename } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { z } from 'zod'
-import { parseLink, linkServer, linkPort } from '../core/links'
+import { parseLink, linkServer, linkPort, workmatLink } from '../core/links'
 import { starterFiles } from '../core/starter'
 import { bundleKey } from '../core/components'
 import { Service } from '../core/service'
@@ -358,7 +358,7 @@ async function local(action: string, a: any) {
         cancelId: 1,
       })
       if (response) return prefs()
-      check(!preview.active, 'Wait for active renders to finish')
+      check(!preview.busy(), 'Wait for active renders to finish')
       service.busy = true
       preview.clear()
       docs.docs.clear()
@@ -414,6 +414,11 @@ async function local(action: string, a: any) {
     case 'copyConfiguration': {
       const config = manualConfiguration(workspace, runtime, JSON.parse(a.text).mcpServers.workmat.env)
       clipboard.writeText(JSON.stringify(config, null, 2))
+      return
+    }
+    case 'copyLink': {
+      const url = workmatLink(db, a.version ? { systemId: a.id, version: a.version } : { projectId: a.id })
+      clipboard.writeText(a.idOnly ? a.id : url)
       return
     }
     case 'copyEndpoint':
@@ -520,8 +525,13 @@ async function local(action: string, a: any) {
       }
       const scale = z.number().positive().max(2).parse(a.scale)
       const tile = a.tile ? rect.parse(a.tile) : undefined
-      const data = await preview.run(() =>
-        preview.frame(a.projectId, s, i, 'viewer', scale, tile, a.scroll ? point.parse(a.scroll) : undefined),
+      const data = await preview.tile(
+        a.projectId,
+        s,
+        i,
+        scale,
+        tile,
+        a.scroll ? point.parse(a.scroll) : undefined,
       )
       return data.toString('base64')
     }

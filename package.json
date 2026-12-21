@@ -1,6 +1,6 @@
 {
   "name": "workmat",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "description": "A local desktop canvas for reviewing projects built by MCP agents",
   "author": "Workmat contributors",
@@ -38,6 +38,7 @@
     "fixtures": "npm run build && node scripts/fixtures.cjs",
     "test:clients": "npm run build && node tests/clients.cjs",
     "test:benchmark": "npm run build && node tests/perf.cjs",
+    "test:load": "npm run build && node tests/load.cjs",
     "verify": "npm run typecheck && npm test && node tests/mcp.cjs && node tests/protocol.cjs && node tests/connections.cjs && node tests/desktop.cjs && node tests/settings.cjs && node tests/library.cjs && node tests/components.cjs && node tests/exchange.cjs",
     "package:mac:local": "npm run build && electron-builder --mac --arm64 -c.mac.identity=- --publish never",
     "package:windows": "npm run build && node scripts/launcher.mjs && electron-builder --win --x64 --publish never",

@@ -33,7 +33,7 @@ function cache(key: string, url: string, size: number) {
 let running = 0
 const requests: { run: () => Promise<void>; alive: boolean }[] = []
 function next() {
-  while (requests.length && running < 2) {
+  while (requests.length && running < 8) {
     const r = requests.shift()!
     if (!r.alive) continue
     running++
