@@ -60,9 +60,13 @@ export type Scene = z.infer<typeof scene>
 export type Item = z.infer<typeof item>
 export type Rect = z.infer<typeof rect>
 export type Ref = z.infer<typeof pin>
+const htmlFile = z
+  .string()
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}\.html?$/i)
+  .optional()
 const op = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('create'), ...create, id: id.optional() }),
-  z.strictObject({ op: z.literal('update'), id, ...fields }),
+  z.strictObject({ op: z.literal('create'), ...create, htmlFile, id: id.optional() }),
+  z.strictObject({ op: z.literal('update'), id, ...fields, htmlFile }),
   z.strictObject({ op: z.literal('patch'), id, find: z.string().min(1), replace: z.string() }),
   z.strictObject({ op: z.literal('remove'), id }),
   z.strictObject({ op: z.literal('layout'), ...layout }),
@@ -111,7 +115,21 @@ const view = {
 }
 const defs = <T extends Record<string, [string, z.ZodRawShape]>>(x: T) => x
 export const tools = defs({
-  workmat_info: ['Get limits, capabilities, permissions, event sequence and workspace status.', {}],
+  workmat_info: [
+    'Get limits, capabilities, permissions, local HTML inbox and workspace status. Use workmat_link for desktop links.',
+    {},
+  ],
+  workmat_link: [
+    'Get a local workmat:// link for the user. Supply projectId with optional itemId and revision, or systemId with optional version and components:true. The link opens the desktop app when clicked.',
+    {
+      projectId: id.optional(),
+      itemId: id.optional(),
+      revision: rev.optional(),
+      systemId: id.optional(),
+      version: name.optional(),
+      components: z.boolean().optional(),
+    },
+  ],
   project_list: [
     'Search projects by name or tag. Results are sorted by update time.',
     { ...page, query: z.string().optional(), tag: name.optional(), archived: z.boolean().optional() },
@@ -139,7 +157,7 @@ export const tools = defs({
     },
   ],
   scene_apply: [
-    'Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. Layout sets grid, background and ordered slide IDs. Reference assets as wm-asset:ID, brand files as wm-system:FILE.',
+    'Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. For local files, copy UTF-8 HTML into workmat_info.htmlInbox and pass htmlFile (filename only) instead of html on create or update. Use CSS var(--token) in linked frames. Layout sets slide order. Omit background and grid unless requested for presentation. Reference assets as wm-asset:ID, brand files as wm-system:FILE.',
     { ...edit, operations: z.array(op).min(1).max(2000) },
   ],
   asset_put: [
@@ -201,7 +219,7 @@ export const tools = defs({
     { query: z.string().optional(), archived: z.boolean().optional() },
   ],
   system_read: [
-    'Read the README first. Returns manifest, tokens, files and digest. Request file by exact name for bytes.',
+    'Read the README first. Returns manifest, tokens, files, digest and componentRuntime. Built-in components work with page scripts off. Workmat loads the bundle automatically. After publication omit draft and pass the published version. Request file by exact name for bytes.',
     { ...system, digest: digest.optional(), draft: z.boolean().optional(), file: name.optional() },
   ],
   system_apply: [
@@ -217,7 +235,7 @@ export const tools = defs({
     },
   ],
   system_publish: [
-    'Seal a draft as an immutable system version, or archive/recover the system.',
+    'Publish and remove the draft, or archive/recover the system. Read the published system with system_read using systemId, version and digest from the returned pin. Omit draft.',
     {
       ...request,
       systemId: id,
@@ -226,8 +244,8 @@ export const tools = defs({
     },
   ],
   system_bind: [
-    'Bind an exact published system or detach with system:null. Use preview:true to validate without committing.',
-    { ...edit, system: pin.nullable(), preview: z.boolean().optional() },
+    'Pin a published system or detach with system:null. To apply tokens to existing screens, preview with linkColors:true and preview:true, then commit with linkColors:true. This converts unique matching CSS hex colors. Resolve review entries by role with scene_apply. Pinning alone leaves HTML unchanged.',
+    { ...edit, system: pin.nullable(), linkColors: z.boolean().optional(), preview: z.boolean().optional() },
   ],
   system_diff: [
     'Compare published versions and list affected projects and HTML frames.',

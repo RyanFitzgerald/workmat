@@ -9,6 +9,8 @@ const {
   checkKeychainHome,
   registration,
   installLauncher,
+  installSkill,
+  skillStatus,
   launcherPath,
   pathTarget,
   enableCommand,
@@ -55,10 +57,20 @@ test('launcher keeps the same executable path after a move and respects other co
       [first, 'one'],
       [second, 'two'],
     ]) {
-      writeFileSync(name, '#!/bin/sh\nprintf "%s" "' + version + ' $1 $2"\n', { mode: 0o700 })
+      writeFileSync(
+        name,
+        '#!/bin/sh\n[ -z "$ELECTRON_RUN_AS_NODE" ] || exit 1\nprintf "%s" "' + version + ' $1 $2"\n',
+        { mode: 0o700 },
+      )
       const cmd = installLauncher(ws, { ...rt, packaged: true, executable: name })
       assert.equal(cmd, bin)
-      assert.equal(execFileSync(cmd, ['mcp', '--stdio'], { encoding: 'utf8' }), version + ' mcp --stdio')
+      assert.equal(
+        execFileSync(cmd, ['mcp', '--stdio'], {
+          encoding: 'utf8',
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        }),
+        version + ' mcp --stdio',
+      )
     }
     const saved = process.env.PATH
     try {
@@ -160,4 +172,37 @@ test('a replacement HOME is rejected before the OS key store is contacted', (t) 
   const { root, rt } = fixture(t)
   assert.throws(() => checkKeychainHome(rt.home, root), /different home/)
   assert.doesNotThrow(() => checkKeychainHome(rt.home, rt.home))
+})
+
+test('skill installation protects existing files and stays inside the selected agent folder', async (t) => {
+  const { rt, root } = fixture(t)
+  const state = () => skillStatus(rt).map((s) => s.state)
+  assert.deepEqual(state(), ['available', 'available'])
+  const noPrompt = async () => assert.fail('Unexpected replacement')
+  await assert.rejects(installSkill(rt, '../other', noPrompt))
+  await installSkill(rt, 'agents', noPrompt)
+  await installSkill(rt, 'agents', noPrompt)
+  assert.deepEqual(state(), ['available', 'installed'])
+  const path = join(rt.home, '.agents', 'skills', 'workmat', 'SKILL.md')
+  writeFileSync(path, 'Custom')
+  assert.deepEqual(state(), ['available', 'different'])
+  await assert.rejects(
+    installSkill(rt, 'agents', async (file) => {
+      assert.equal(file, path)
+      writeFileSync(path, 'New edit')
+      return true
+    }),
+    /changed/,
+  )
+  assert.equal(readFileSync(path, 'utf8'), 'New edit')
+  const other = join(root, 'other')
+  mkdirSync(other)
+  require('node:fs').symlinkSync(
+    other,
+    join(rt.home, '.claude'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  )
+  assert.deepEqual(state(), ['blocked', 'different'])
+  await assert.rejects(installSkill(rt, 'claude', noPrompt), /link/)
+  assert(!existsSync(join(other, 'skills')))
 })

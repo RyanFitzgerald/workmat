@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Btn, Icon, local, call, Popup, tell, type Prefs } from './common'
+import { Guidelines } from './guidelines'
 import { Components } from './components'
 import { LibraryActions } from './library-actions'
 import type { System } from '../core/systems'
@@ -92,6 +93,7 @@ function Font({ s, f, fontIndex }: { s: System; f: any; fontIndex: number }) {
   )
 }
 export function DesignSystem({
+  initialTab,
   selected,
   versions,
   projects,
@@ -101,6 +103,7 @@ export function DesignSystem({
   choose,
   sidebar,
 }: {
+  initialTab: string
   selected: Version
   versions: Version[]
   projects: Project[]
@@ -110,8 +113,8 @@ export function DesignSystem({
   choose: (s: Version) => void
   sidebar: () => void
 }) {
-  const [tab, select] = useState('README'),
-    [s, set] = useState<System>(),
+  const [tab, select] = useState(initialTab),
+    [s, set] = useState<System & { componentRuntime: string }>(),
     [popup, show] = useState<{ x: number; y: number }>()
   useEffect(() => {
     let alive = true
@@ -129,7 +132,6 @@ export function DesignSystem({
   const others = versions.filter((v) => v.id === s.id)
   const { manifest: m } = s
   const assets: any[] = m.assets
-  const [intro, ...rules] = s.readme.trim().split(/\n\s*##\s+/)
   const empty = (title: string, msg: string) => (
     <>
       <h2>{title}</h2>
@@ -205,18 +207,7 @@ export function DesignSystem({
                 <h2>Brand guidelines</h2>
                 <FileLink s={s} file={m.readme} />
               </div>
-              <p className="intro prose">{intro.replace(/^# .*?(\n|$)/, '').trim()}</p>
-              <dl className="rules">
-                {rules.map((r, i) => {
-                  const [title, ...body] = r.split('\n')
-                  return (
-                    <div key={i}>
-                      <dt>{title}</dt>
-                      <dd className="prose">{body.join('\n').trim()}</dd>
-                    </div>
-                  )
-                })}
-              </dl>
+              <Guidelines readme={s.readme} />
               {s.warnings.map((w) => (
                 <p className="intro" key={w}>
                   {w}
@@ -273,7 +264,12 @@ export function DesignSystem({
             ))}
           {tab === 'Components' &&
             (m.components ? (
-              <Components s={s} p={p} update={update}>
+              <Components
+                builtIn={s.componentRuntime === 'built-in' || s.componentRuntime === 'disabled'}
+                s={s}
+                p={p}
+                update={update}
+              >
                 <div className="fileLinks">
                   <FileLink s={s} file={m.components.script} />
                   <FileLink s={s} file={m.components.stylesheet} />

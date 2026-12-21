@@ -45,6 +45,7 @@ function inspection(selector?: string, elementId?: string) {
       s = getComputedStyle(el)
     return {
       id: el.getAttribute('data-wm-id'),
+      error: el.hasAttribute('data-wm-error') || undefined,
       tag: el.tagName.toLowerCase(),
       text: el.textContent?.slice(0, 140),
       bounds: [r.x, r.y, r.width, r.height],

@@ -57,7 +57,8 @@ npm start
 
 1. Open **Settings → Agent access → New connection**. Choose Claude Code, Codex, Cursor, or VS Code. For another MCP client, use [manual setup](docs/MCP.md#manual-setup).
 2. Check the destination and permissions. For the task below, allow **View projects**, **Edit projects**, and **Review comments** for **All projects**. Allow **Read systems** for the Workmat design system.
-3. Select **Connect** and restart the client. Approve the server in the client if it asks. Ask the agent to try this task.
+3. Select **Connect**. In **Agent access → Workmat skill**, select **Install** beside your agent if you want the included instructions. This step is optional.
+4. Restart the client. Approve the server in the client if it asks. Ask the agent to try this task.
 
 > Create a Workmat project called Launch page. Read the Workmat design system README and use its tokens and logos. Make a desktop page at 1280 × 900 and a mobile page at 390 × 844. Leave 96 px between them. Render both pages and check for overflow.
 

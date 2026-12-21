@@ -33,6 +33,7 @@ type Settings = {
   clients: Credential[]
   launcher?: { digest: string; target: string; packaged: boolean }
   approved: string[]
+  disabledStarters?: string[]
   hosted: Record<string, string>
   port: number
 }

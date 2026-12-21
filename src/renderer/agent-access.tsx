@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Icon, local, tell, type Prefs } from './common'
 import type { Library, SettingsActions } from './settings'
 import { clients, type ClientId } from '../core/clients'
+import type { SkillStatus } from '../desktop/skills'
 import type { Grant } from '../core/contract'
 
 const permissions = {
@@ -173,6 +174,7 @@ export function AgentAccess({
           </div>
         )}
       </section>
+      <AgentSkill busy={busy} run={run} />
       <section className="preference-section">
         <div className="settings-row">
           <div>
@@ -262,18 +264,44 @@ export function AgentAccess({
           </div>
         )}
       </section>
-      <section className="preference-section settings-row">
+    </>
+  )
+}
+
+function AgentSkill({ busy, run }: Pick<SettingsActions, 'busy' | 'run'>) {
+  const [destinations, setDestinations] = useState<SkillStatus[]>([])
+  useEffect(() => {
+    const refresh = () =>
+      local('skillStatus')
+        .then(setDestinations)
+        .catch(() => tell('Could not check the skill folders.'))
+    void refresh()
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [])
+  const install = (target: SkillStatus['target']) =>
+    run(async () => {
+      try {
+        if (await local('installSkill', { target }))
+          tell('Workmat skill installed. Start a new agent session to use it.')
+      } finally {
+        setDestinations(await local('skillStatus'))
+      }
+    })
+  return (
+    <section className="preference-section agent-skill" aria-labelledby="skill-title">
+      <div className="settings-row">
         <div>
-          <h2>Agent skill</h2>
+          <h2 id="skill-title">Workmat skill</h2>
           <p>
-            Give your agent instructions for using the canvas, following design systems and responding to
-            comments.
+            Give your agent instructions for using the canvas, design systems and comments. This does not
+            change its permissions.
           </p>
         </div>
         <button
           type="button"
+          className="textLink"
           disabled={busy}
-          className="secondary-action"
           onClick={() =>
             run(async () => {
               if (await local('saveSkill'))
@@ -284,8 +312,42 @@ export function AgentAccess({
           <Icon name="download-simple" />
           Save skill
         </button>
-      </section>
-    </>
+      </div>
+      <div className="skill-targets">
+        {destinations.map(({ target, state, path }) => {
+          const name = target === 'claude' ? 'Claude Code' : 'Codex and other agents'
+          const action = state === 'different' ? 'Replace' : 'Install'
+          return (
+            <div className="settings-row skill-target" key={target}>
+              <div>
+                <strong>{name}</strong>
+                <code>{path}</code>
+                {state === 'blocked' && <p>Cannot install here. Use Save skill for manual setup.</p>}
+              </div>
+              {state === 'installed' ? (
+                <span className="skill-installed">
+                  <Icon name="check-circle" />
+                  Installed
+                </span>
+              ) : (
+                state !== 'blocked' && (
+                  <button
+                    type="button"
+                    className="secondary-action"
+                    aria-label={action + ' skill for ' + name}
+                    disabled={busy}
+                    onClick={() => install(target)}
+                  >
+                    {action}
+                    {state === 'different' ? '…' : ''}
+                  </button>
+                )
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </section>
   )
 }
 

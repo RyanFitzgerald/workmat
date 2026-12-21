@@ -6,7 +6,7 @@ const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { _electron } = require('playwright-core')
 const root = join(__dirname, '..')
-async function setup({ labels = ['Author', 'Reviewer'], grants = [] } = {}) {
+async function setup({ labels = ['Author', 'Reviewer'], grants = [], launchArgs = [] } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'wm-test-'))
   const ws = new Workspace(profile)
   const db = ws.open(join(root, 'dist/systems'))
@@ -20,7 +20,7 @@ async function setup({ labels = ['Author', 'Reviewer'], grants = [] } = {}) {
   )
   const app = await _electron.launch({
     executablePath: process.env.WORKMAT_BINARY || require('electron'),
-    args: process.env.WORKMAT_BINARY ? [] : [root],
+    args: process.env.WORKMAT_BINARY ? launchArgs : [root, ...launchArgs],
     env,
     timeout: 15000,
   })

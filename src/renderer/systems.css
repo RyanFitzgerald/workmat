@@ -190,6 +190,51 @@
   border-top: 1px solid var(--line);
   font-size: 14px;
 }
+
+.prose,
+.rules dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.prose :where(p, ul, ol, pre, h4, blockquote) {
+  margin: 0;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.prose > * + * {
+  margin-top: 0.85em;
+}
+.prose code {
+  font:
+    0.91em DM,
+    monospace;
+  background: var(--hover);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.prose :is(strong, h4, th) {
+  color: var(--fg);
+  font-weight: 600;
+}
+.ruleTable {
+  overflow-x: auto;
+}
+.ruleTable table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: normal;
+}
+.ruleTable :is(th, td) {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+.ruleTable th {
+  background: var(--surface);
+}
 .rules dt {
   font-weight: 620;
 }

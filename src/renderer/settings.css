@@ -721,3 +721,45 @@
   flex: none;
   font-size: 13px;
 }
+
+.agent-skill .textLink {
+  margin: 0;
+  font-weight: 550;
+}
+.skill-targets {
+  margin-top: 18px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.skill-target {
+  padding: 14px 18px;
+  align-items: center;
+}
+.skill-target + .skill-target {
+  border-top: 1px solid var(--line);
+}
+.skill-target strong {
+  font-weight: 600;
+}
+.skill-target code {
+  display: block;
+  margin-top: 3px;
+  color: var(--sub);
+  font:
+    12px/1.5 DM,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.skill-installed {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+}
+.agent-skill :is(.textLink, .skill-installed) .icon {
+  width: 16px;
+  height: 16px;
+}

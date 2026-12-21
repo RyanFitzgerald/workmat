@@ -258,6 +258,8 @@ function Home() {
     [generation, refresh] = useState(0),
     [compare, compareWith] = useState<number>()
   const [settingsEntry, setSettingsEntry] = useState<SettingsEntry>()
+  const [linkTarget, setLinkTarget] = useState<{ projectId: string; revision?: number; itemId?: string }>()
+  const [systemLink, setSystemLink] = useState({ serial: 0, components: false })
   const [limit, setLimit] = useState(80)
   const canvas = useRef<Controls>(null),
     field = useRef<HTMLInputElement>(null)
@@ -286,6 +288,7 @@ function Home() {
     loadScene(undefined)
   }
   const open = (id: string) => {
+    setLinkTarget(undefined)
     if (narrow()) collapse(true)
     if (id !== key) resetReview()
     select(undefined)
@@ -293,7 +296,9 @@ function Home() {
     setSettingsEntry(undefined)
     clear()
   }
-  const openSystem = (s: Version) => {
+  const openSystem = (s: Version, components = false) => {
+    setLinkTarget(undefined)
+    setSystemLink((prev) => ({ serial: prev.serial + 1, components }))
     select(s)
     setSettingsEntry(undefined)
     if (narrow()) collapse(true)
@@ -336,6 +341,19 @@ function Home() {
       }
       if (event.kind === 'asset_put') return
       const versions = await reload()
+      const link = event.link
+      if (link?.projectId) {
+        open(link.projectId)
+        view(link.revision)
+        compareWith(undefined)
+        target(undefined)
+        present(-1)
+        openDrawer(false)
+        setLinkTarget(link)
+      } else if (link?.systemId) {
+        const match = versions.find((v) => v.id === link.systemId && v.version === link.version)
+        if (match) openSystem(match, link.components)
+      }
       if (event.open === 'project') open(event.id)
       if (event.open === 'system') {
         const sys = versions.find((v) => v.id === event.id)
@@ -422,6 +440,23 @@ function Home() {
     }
   })
   const items = useMemo(() => (scene ? visible(scene) : []), [scene])
+  useEffect(() => {
+    if (prefs) void local('ready')
+  }, [!!prefs])
+  useEffect(() => {
+    if (
+      !linkTarget ||
+      !canvas.current ||
+      !scene ||
+      scene.projectId !== linkTarget.projectId ||
+      scene.revision !== (linkTarget.revision ?? p?.revision)
+    )
+      return
+    const frame = items.find((i) => i.id === linkTarget.itemId)
+    if (frame) canvas.current.focus(frame.masked || frame.world)
+    else canvas.current.fit()
+    setLinkTarget(undefined)
+  }, [scene, items, linkTarget, p?.revision])
   const tags = [...new Set(projects.flatMap((p) => p.tags))].sort()
   const latest = latestSystems(systems)
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -536,7 +571,8 @@ function Home() {
         <main>
           {system && (
             <DesignSystem
-              key={system.digest}
+              key={system.digest + ':' + systemLink.serial}
+              initialTab={systemLink.components ? 'Components' : 'README'}
               selected={system}
               versions={systems}
               projects={projects}

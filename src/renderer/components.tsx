@@ -230,17 +230,19 @@ function Example({ s, info, approved }: { s: System; info: ComponentInfo; approv
 }
 
 export function Components({
+  builtIn,
   s,
   p,
   update,
   children,
 }: {
   s: System
+  builtIn: boolean
   p: Prefs
   update: (p: Prefs) => void
   children: ReactNode
 }) {
-  const allow = p.approved.includes(s.digest)
+  const allow = builtIn ? !p.disabledStarters?.includes(s.digest) : p.approved.includes(s.digest)
   const [query, search] = useState(''),
     [category, filter] = useState('')
   const list = useMemo(() => {
@@ -277,7 +279,7 @@ export function Components({
           </label>
         </div>
       </div>
-      {!allow && (
+      {!allow && !builtIn && (
         <div className="component-permission">
           <Icon name="info" />
           <span>Review the files before you allow this version to run here and in linked projects.</span>

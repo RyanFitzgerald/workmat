@@ -3,11 +3,14 @@ const assert = require('node:assert/strict')
 const { PNG } = require('pngjs')
 const { PDFDocument } = require('pdf-lib')
 ;(async () => {
-  const { connect, close, sys, token, page } = await setup()
+  const { connect, close, sys, token, page, app } = await setup({
+    launchArgs: ['workmat://system/roam/1.0.0/components'],
+  })
   try {
+    await page.locator('#systemTabs button[aria-current="true"]', { hasText: 'Components' }).waitFor()
     const [a, b] = await Promise.all([connect(0), connect(1)])
     const list = await a.api.listTools()
-    assert.equal(list.tools.length, 30)
+    assert.equal(list.tools.length, 31)
     assert.deepEqual(
       list.tools.map((t) => t.name),
       require('../docs/schemas/mcp-tools.json').tools.map((t) => t.name),
@@ -22,13 +25,15 @@ const { PDFDocument } = require('pdf-lib')
       requestId: 'bind',
     })
     const html = `<style>body{margin:0;background:#80b5ff}button{height:50px}button:hover{background:#ee7788}</style><button data-wm-id="action">Hello</button><input data-wm-id="name"><details><summary data-wm-id="open">Show</summary>Details</details><div data-wm-id="brand" data-wm-component="Roam.button"></div><script>document.body.textContent='FAIL'</script><img src="http://127.0.0.1:45678/never"><iframe src="file:///etc/passwd"></iframe>`
+    const { htmlInbox } = await a('workmat_info')
+    require('node:fs').writeFileSync(require('node:path').join(htmlInbox, 'mobile.html'), html)
     const edit = {
       projectId,
       baseRevision: 2,
       requestId: 'edit',
       operations: [
         { op: 'create', kind: 'html', rect: [0, 0, 900, 660], id: 'desktop', html },
-        { op: 'create', kind: 'html', rect: [950, 0, 390, 660], id: 'mobile', html },
+        { op: 'create', kind: 'html', rect: [950, 0, 390, 660], id: 'mobile', htmlFile: 'mobile.html' },
         { op: 'layout', slides: ['desktop', 'mobile'] },
       ],
     }
@@ -91,6 +96,25 @@ const { PDFDocument } = require('pdf-lib')
       50,
     )
     await a('comment_write', { projectId, action: 'resolve', commentId: t.id })
+    const { url: frameLink } = await a('workmat_link', { ...target, revision: 3 })
+    const follow = (url) =>
+      app.evaluate(({ app }, url) => app.emit('open-url', { preventDefault() {} }, url), url)
+    await follow(frameLink)
+    await page.getByText('Viewing revision 3').waitFor()
+    await page.waitForFunction(() => {
+      const world = document.querySelector('#world')
+      const canvas = document.querySelector('#canvas').getBoundingClientRect()
+      const matrix = new DOMMatrix(getComputedStyle(world).transform)
+      return Math.abs(matrix.e + 1145 * matrix.a - canvas.width / 2) < 1
+    })
+    const { url: systemLink } = await a('workmat_link', { systemId: 'roam', components: true })
+    assert.equal(systemLink, 'workmat://system/roam/1.0.0/components')
+    await app.evaluate(({ app }, url) => app.emit('second-instance', {}, ['Workmat', url]), systemLink)
+    await page.locator('#systemTabs button[aria-current="true"]', { hasText: 'Components' }).waitFor()
+    await follow('workmat://project/nonexistent')
+    await page.getByText(/link is invalid/).waitFor()
+    await follow((await b('workmat_link', { projectId })).url)
+    await page.getByText('Revision 4', { exact: true }).waitFor()
     const pkg = await a('project_export', { projectId, history: true, comments: true })
     const copy = await b('project_import', { base64: pkg.base64 })
     assert.notEqual(copy.id, projectId)

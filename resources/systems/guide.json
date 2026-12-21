@@ -11,7 +11,12 @@
     "Supply local WOFF2 files or an approved hosted family. Document each weight, license and offline fallback.",
     "For a product UI library, cover actions, form controls, navigation, data display and feedback. Give each export a short title, category, description and preview values. Keep a token-only brief free of executable code.",
     "With a bundle, declare the JavaScript and CSS files, exports and accepted properties. Use only listed exports. Without a bundle, use native HTML and CSS variables.",
-    "Validate the draft. Check the rendered sample, file rights and warnings before system_publish. Keep the returned id, version and digest.",
+    "Workmat loads tokens.css and the enabled component bundle automatically in linked HTML frames. Use data-wm-component and data-wm-props only. Never add script tags or stylesheet links for these files.",
+    "Use componentStarter.components[].exampleProps and choices. For Base.badge and Base.alert, tone 'error' uses the 'danger' colour token. For Base.tabs, selected is a label, not an index.",
+    "Check system_read.componentRuntime. Built-in and approved components work even when pageScripts is false. For needs-approval or disabled, use workmat_link with systemId, version and components:true to show the user Live previews. Keep the component markup.",
+    "Validate the draft, file rights and warnings before system_publish. Publishing removes the draft. Call system_read with systemId set to the returned id, plus version and digest. Omit draft. Use systemId alone for the latest publication.",
+    "Use CSS variables in every screen. When applying a system to existing screens, preview system_bind with linkColors:true and preview:true. Commit with linkColors:true. Pinning alone leaves fixed colors unchanged.",
+    "Check the colors report and framesWithoutVariables. Read the source for each affected screen. Resolve duplicate color values by role with scene_apply. Verify the variables for colors, spacing and radius.",
     "Read the pinned version with system_read. Use system_diff before a version change. Call system_bind with the base project revision. Inspect affected frames after the change."
   ],
   "manifestSchema": {

@@ -3,11 +3,47 @@
   "tools": [
     {
       "name": "workmat_info",
-      "description": "Get limits, capabilities, permissions, event sequence and workspace status.",
+      "description": "Get limits, capabilities, permissions, local HTML inbox and workspace status. Use workmat_link for desktop links.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workmat_link",
+      "description": "Get a local workmat:// link for the user. Supply projectId with optional itemId and revision, or systemId with optional version and components:true. The link opens the desktop app when clicked.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "systemId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "components": {
+            "type": "boolean"
+          }
+        },
         "additionalProperties": false
       }
     },
@@ -178,7 +214,7 @@
     },
     {
       "name": "scene_apply",
-      "description": "Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. Layout sets grid, background and ordered slide IDs. Reference assets as wm-asset:ID, brand files as wm-system:FILE.",
+      "description": "Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. For local files, copy UTF-8 HTML into workmat_info.htmlInbox and pass htmlFile (filename only) instead of html on create or update. Use CSS var(--token) in linked frames. Layout sets slide order. Omit background and grid unless requested for presentation. Reference assets as wm-asset:ID, brand files as wm-system:FILE.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -430,6 +466,10 @@
                     "id": {
                       "type": "string",
                       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+                    },
+                    "htmlFile": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}\\.html?$"
                     }
                   },
                   "required": [
@@ -653,6 +693,10 @@
                     "alt": {
                       "type": "string",
                       "maxLength": 1000
+                    },
+                    "htmlFile": {
+                      "type": "string",
+                      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}\\.html?$"
                     }
                   },
                   "required": [
@@ -1138,7 +1182,7 @@
     },
     {
       "name": "system_read",
-      "description": "Read the README first. Returns manifest, tokens, files and digest. Request file by exact name for bytes.",
+      "description": "Read the README first. Returns manifest, tokens, files, digest and componentRuntime. Built-in components work with page scripts off. Workmat loads the bundle automatically. After publication omit draft and pass the published version. Request file by exact name for bytes.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1232,7 +1276,7 @@
     },
     {
       "name": "system_publish",
-      "description": "Seal a draft as an immutable system version, or archive/recover the system.",
+      "description": "Publish and remove the draft, or archive/recover the system. Read the published system with system_read using systemId, version and digest from the returned pin. Omit draft.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1268,7 +1312,7 @@
     },
     {
       "name": "system_bind",
-      "description": "Bind an exact published system or detach with system:null. Use preview:true to validate without committing.",
+      "description": "Pin a published system or detach with system:null. To apply tokens to existing screens, preview with linkColors:true and preview:true, then commit with linkColors:true. This converts unique matching CSS hex colors. Resolve review entries by role with scene_apply. Pinning alone leaves HTML unchanged.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1321,6 +1365,9 @@
                 "type": "null"
               }
             ]
+          },
+          "linkColors": {
+            "type": "boolean"
           },
           "preview": {
             "type": "boolean"

@@ -39,6 +39,7 @@ export function installLauncher(ws: Workspace, runtime: Runtime) {
         [
           '#!/bin/sh',
           '# Workmat MCP launcher',
+          'unset ELECTRON_RUN_AS_NODE',
           ...(target.profile ? ['export WORKMAT_PROFILE=' + quote(target.profile)] : []),
           'exec ' + [target.command, ...target.args].map(quote).join(' ') + ' "$@"',
           '',

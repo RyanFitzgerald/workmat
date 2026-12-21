@@ -9,6 +9,7 @@ import { check } from '../core/contract'
 import { itemStyle } from '../core/geometry'
 import { Store, refs } from '../core/store'
 import { media, hash } from '../core/files'
+import { starterFiles } from '../core/starter'
 import type { System } from '../core/systems'
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
@@ -91,15 +92,17 @@ function componentLoader(sys: System, allowed: boolean) {
  for(const slot of document.querySelectorAll('[data-wm-component]')){
  const key=slot.dataset.wmComponent
  try{
-  if(!Object.hasOwn(api,key))throw Error('Component blocked')
+  if(!Object.hasOwn(api,key))throw Error('Enable live previews in Design systems → Components')
   const args=JSON.parse(slot.dataset.wmProps||'{}'),schema=schemas[key]
   if(!args||Array.isArray(args)||typeof args!=='object')throw Error('Invalid props')
-  for(const k of schema.required||[])if(!Object.hasOwn(args,k))throw Error('Missing prop')
+  for(const k of schema.required||[])if(!Object.hasOwn(args,k))throw Error('Missing property '+k)
   for(const [k,v] of Object.entries(args)){
    const field=schema.properties?.[k]
    const type=Array.isArray(v)?'array':v===null?'null':typeof v
    const validType=!field?.type||field.type===type||(field.type==='integer'&&Number.isInteger(v))
-   if(['__proto__','constructor','prototype'].includes(k)||(!field&&schema.additionalProperties===false)||!validType||field?.enum&&!field.enum.includes(v))throw Error('Invalid prop')
+   if(['__proto__','constructor','prototype'].includes(k)||(!field&&schema.additionalProperties===false))throw Error('Unknown property '+k)
+   if(!validType)throw Error(k+' must be a '+field.type)
+   if(field?.enum&&!field.enum.includes(v))throw Error(k+' must be one of '+field.enum.join(', '))
   }
   const el=api[key]()(args)
   if(slot.dataset.wmId)el.dataset.wmId=slot.dataset.wmId
@@ -193,13 +196,17 @@ export class Documents {
       files.set('tokens.css', { type: 'text/css', load: () => Buffer.from(css) })
       head += '<link rel="stylesheet" href="/tokens.css">'
       if (bundle && approved) {
+        // Run our own bytes for built-ins, even if the local blob has changed.
+        const starter = starterFiles(sys)
         files.set(bundle.stylesheet, {
           type: 'text/css',
-          load: () => db.blobs.get(sys.files[bundle.stylesheet]),
+          load: () =>
+            starter ? Buffer.from(starter['components.css']) : db.blobs.get(sys.files[bundle.stylesheet]),
         })
         files.set(bundle.script, {
           type: 'application/javascript',
-          load: () => db.blobs.get(sys.files[bundle.script]),
+          load: () =>
+            starter ? Buffer.from(starter['components.js']) : db.blobs.get(sys.files[bundle.script]),
         })
         head += `<link rel="stylesheet" href="/${bundle.stylesheet}">`
         scripts += `<script nonce="${nonce}" src="/${bundle.script}"></script>`

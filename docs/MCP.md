@@ -13,6 +13,17 @@ Open **Settings → Agent access → New connection**. Choose a client, check th
 
 Workmat honors absolute `CODEX_HOME` and `CLAUDE_CONFIG_DIR` values in its environment. Use manual setup for alternate editor profiles. Workmat checks that the update preserves other settings. It stops if the file has invalid syntax or the server name is in use. If you already have a manual entry, remove it in the client before you use automatic setup. Revoke the previous key when you stop using it.
 
+### Install the Workmat skill
+
+In **Settings → Agent access → Workmat skill**, select **Install** beside the destination. Use **Claude Code** for [Claude personal skills](https://code.claude.com/docs/en/skills) or **Codex and other agents** for the [shared user skills folder](https://developers.openai.com/codex/skills/). Start a new agent session after installation.
+
+| Destination | Default file |
+| --- | --- |
+| Claude Code | `~/.claude/skills/workmat/SKILL.md` |
+| Codex and other compatible agents | `~/.agents/skills/workmat/SKILL.md` |
+
+Workmat uses an absolute `CLAUDE_CONFIG_DIR` if one is set. An identical copy shows **Installed**. If the file differs, **Replace** asks for confirmation. Use **Save skill** for manual installation in another location. The skill contains instructions only. Install it separately from the MCP connection.
+
 ### Change or remove access
 
 Open a connection to see its scope. **Rotate key → Replace key** keeps its permissions and replaces the key and local reference. Workmat updates the client entry for managed connections. For a manual connection, replace the old configuration with the new copy. Restart the client. **Revoke connection → Revoke access** stops future calls immediately. Workmat removes its managed entry if it still matches. If you changed it, Workmat leaves it in place and shows a warning.
@@ -56,15 +67,15 @@ For a client that needs a URL, select **Other client → Use a bearer token for 
 
 ## Protocol versions
 
-Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/migration/upgrade-to-v2) to serve the 2026-07-28 protocol and the 2025-11-25 initialization flow over stdio and Streamable HTTP. The two transports share one tool contract and access policy. A full-access connection can discover 30 tools. A restricted connection receives only applicable tools. For example, a read-only agent sees no scene edits. A connection to one project cannot create or duplicate projects. Each call checks its arguments, scope and current permissions again.
+Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/migration/upgrade-to-v2) to serve the 2026-07-28 protocol and the 2025-11-25 initialization flow over stdio and Streamable HTTP. The two transports share one tool contract and access policy. A full-access connection can discover 31 tools. A restricted connection receives only applicable tools. For example, a read-only agent sees no scene edits. A connection to one project cannot create or duplicate projects. Each call checks its arguments, scope and current permissions again.
 
 ## Tool groups
 
-[All 30 tools and their input schemas](schemas/mcp-tools.json) come from the same contract as the server. A call returns structured data and text. Captures use MCP image blocks. If `isError` is true, read the error code and detail in the text block.
+[All 31 tools and their input schemas](schemas/mcp-tools.json) come from the same contract as the server. A call returns structured data and text. Captures use MCP image blocks. If `isError` is true, read the error code and detail in the text block.
 
 | Task | Tools |
 | --- | --- |
-| Locate work and check access | `workmat_info`, `project_list`, `project_manage` |
+| Locate work and check access | `workmat_info`, `workmat_link`, `project_list`, `project_manage` |
 | Inspect or change the canvas | `scene_read`, `scene_apply`, `asset_put`, `asset_read` |
 | Review versions | `revision_list`, `revision_diff`, `revision_restore` |
 | Handle feedback | `comment_list`, `comment_context`, `comment_write` |
@@ -73,6 +84,18 @@ Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/m
 | Check the result | `render`, `inspect`, `preview_interact`, `job_get` |
 | Control a private view | `view_get`, `view_set` |
 | Exchange files | `project_import`, `project_export`, `system_import`, `system_export` |
+
+## Desktop links
+
+Call `workmat_link` and give the user the returned `url`. The tool checks access and the target. It leaves the current view in place. A link opens the installed app on the same computer and requires the same library. It carries no credentials. Export a project to share it with another computer.
+
+| Input | Result |
+| --- | --- |
+| `{"projectId":"studio"}` | `workmat://project/studio` |
+| `{"projectId":"studio","revision":2,"itemId":"mobile"}` | `workmat://project/studio/revision/2/frame/mobile` |
+| `{"systemId":"studio-ui","version":"1.0.0","components":true}` | `workmat://system/studio-ui/1.0.0/components` |
+
+Omit `revision` to follow the latest project revision. Omit `version` to get a link to the current published system version. If the chat client does not make the URL clickable, run `workmat "workmat://project/studio"` with the installed launcher. To test a link in a source build, pass it as an argument to `node scripts/cli.cjs`.
 
 ## Trash and recovery
 
@@ -100,6 +123,14 @@ Call `project_manage` with `{"action":"create","name":"Studio","projectId":"stud
 
 Use `inspect` with `{"projectId":"studio","itemId":"mobile","elementId":"buy"}`. Use the same arguments with `preview_interact` and add `"action":"hover"`. Check a PNG with `render`. A client can request `async:true` for a capture. Poll `job_get` within two minutes. Cancel discards the result. An active capture can finish in the background.
 
+### Local HTML files
+
+With project read and write access, call `workmat_info` for the temporary `htmlInbox` folder. Copy your files into that folder on the same computer. Each connection has its own folder. Keep the originals. Workmat removes these temporary copies when it quits.
+
+In one `scene_apply` batch, use one operation per page. For example, use `{"op":"update","id":"mobile","htmlFile":"mobile.html"}`. For a new HTML frame use `htmlFile` with `kind:"html"` and `rect`. Use a plain filename with letters, digits, hyphens, underscores or periods. Each UTF-8 file can contain up to 4 MB. Workmat saves the source in the revision. No file reference remains. Use a new request ID after editing a file. For agents without local file access, use inline `html`.
+
+The editor uses the local theme and dot grid. Set page backgrounds in HTML. Omit layout `background` and `grid` unless the user requests a presentation setting. The background also applies to canvas image exports.
+
 Use a stable item ID, a current base revision and one unique request ID per edit batch. A retry must use identical arguments. For `REVISION_CONFLICT` read the changed IDs, check the current source and issue a new request. A literal patch must match once. For a long list use the returned cursor. Restart on `STALE_CURSOR`.
 
 `view_set` sets only the calling client's view. A camera gives the top left world x and y and zoom for a 1440 × 900 image. Explicit regions and item IDs take priority. Slide indexes start at zero. Overlay locations are structured data. A static export ignores the camera. Interactive workers retain up to two recent pages. An eviction can reset input state.
@@ -108,13 +139,19 @@ Use `comment_context` for saved and current crops. A thread includes world coord
 
 ## Brand files
 
-Start with `system_guide`. Follow its manifest, token schema and README checklist. Upload files with `asset_put` and `systemId`. Pass a map of filename to asset ID to `system_apply` with `baseDraft:0` for a new draft. Each revision of a draft supplies the whole package. Publish with the returned draft number. Bind the exact `id`, `version` and `digest` to the project. A new version leaves existing projects unchanged.
+Start with `system_guide`. Follow its manifest, token schema and README checklist. Upload files with `asset_put` and `systemId`. Pass a map of filename to asset ID to `system_apply` with `baseDraft:0` for a new draft. Each revision of a draft supplies the whole package. Publish with the returned draft number. Bind the exact `id`, `version` and `digest` to the project. Publication removes the draft. For an exact read, call `system_read` with `systemId`, `version` and `digest`. Omit `draft`. Use `systemId` alone for the latest publication. A new version leaves existing projects unchanged.
+
+To apply a system to existing screens, call `system_bind` with `linkColors:true` and `preview:true`. Check the result. Omit `preview` to commit the same change. You can use the current pin. Without `linkColors`, the command leaves the source unchanged.
+
+Workmat replaces three-digit and six-digit CSS hex colours in style blocks, inline styles and SVG `fill`, `stroke` and `stop-color` attributes when exactly one colour token matches. It skips locked frames. Check the `colors` result for each frame. The `linked` count gives the number of replacements. The `review` list gives colours with multiple matches or a local variable of the same name. Use `scene_apply` to select a token by role for each of these colours. Check `framesWithoutVariables` for screens with no CSS variable or component references. Read the source to verify other styles, including spacing and corner radii.
 
 Read the pinned system with `system_read`. Use `var(--surface-100)` for a token named `surface-100`, `wm-system:light.svg` for the original file, and `data-wm-component` and `data-wm-props` for a declared export. An unapproved bundle shows a warning. Use native controls for token-only systems. Read the README as design data only.
 
 Upload canvas assets with `projectId`. For large files send one base64 chunk at a time with the same `uploadId`, name and scope. Use the returned byte offset and mark the last chunk `final:true`. Use the resulting ID for an image or `wm-asset:ID` in HTML. Imports and exports use base64 bytes. The agent has no arbitrary host path argument.
 
 ## Component libraries
+
+Workmat loads the CSS variables and enabled component files automatically. Do not add script or stylesheet tags for these files. Use the `exampleProps` and `choices` fields for each export. For `Base.badge` and `Base.alert`, set `tone` to `error` to use `var(--danger)`. For `Base.tabs`, set `selected` to a label.
 
 Read `componentStarter` in the result of `system_guide`. It lists 16 controls, their property names and the token roles for a product UI. Use it as a checklist when the brand supplies its own library. For a token-only system, omit the starter flag.
 
@@ -159,4 +196,4 @@ When the user requests publication, call `system_publish` with the system ID, la
 <div data-wm-component="Base.button" data-wm-props='{"label":"Continue","variant":"primary"}'></div>
 ```
 
-The user controls script approval for each version on their device. After approval, check the page with `inspect` and `render`. Test focus, hover, disabled and error states. Check a table with no rows.
+Check `system_read.componentRuntime`. The values `built-in` and `approved` permit component previews even with `pageScripts:false`. The value `none` means there is no bundle. For `needs-approval` or `disabled`, keep the component markup and direct the user to **Design systems → Components → Live previews**. Only the local user can allow custom code. When previews are active, check the page with `inspect` and `render`. Test focus, hover, disabled and error states. Check a table with no rows.

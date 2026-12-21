@@ -29,6 +29,7 @@ func main() {
 	if cfg.Profile != "" {
 		os.Setenv("WORKMAT_PROFILE", cfg.Profile)
 	}
+	os.Unsetenv("ELECTRON_RUN_AS_NODE")
 	cmd := exec.Command(cfg.Command, append(cfg.Args, os.Args[1:]...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err = cmd.Run(); err != nil {

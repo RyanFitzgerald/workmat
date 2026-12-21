@@ -46,6 +46,11 @@ const { unpack } = require('../test-results/core.cjs')
     const agent = await connect(0)
     const { example, componentStarter } = await agent('system_guide')
     assert.equal(componentStarter.components.length, 16)
+    assert.equal(
+      componentStarter.components.find((c) => c.export === 'Base.tabs').exampleProps.selected,
+      'Overview',
+    )
+    assert(componentStarter.components.find((c) => c.export === 'Base.badge').choices.tone.includes('error'))
     const systemId = 'north'
     const { manifest, tokens, readme } = example
     Object.assign(manifest, { id: systemId, name: 'North' })
@@ -60,7 +65,9 @@ const { unpack } = require('../test-results/core.cjs')
     const draft = await agent('system_apply', {
       manifest,
       tokens,
-      readme,
+      readme:
+        readme +
+        '\n\n## Colour pairs\n\n| Foreground | Background | Use |\n|---|---|---|\n| `ink` | surface-100 | **Body text** |\n\n- One\n- Two\n\n<img src="https://example.invalid" onerror="throw 1">',
       starterComponents: true,
       requestId: 'starter',
       baseDraft: 0,
@@ -75,16 +82,16 @@ const { unpack } = require('../test-results/core.cjs')
     const files = unpack(Buffer.from(exported.base64, 'base64'))
     assert(files['components.js'] && files['components.css'])
     await page.locator('.systemRow', { hasText: 'North' }).click()
+    await page.locator('.rules td strong').getByText('Body text').waitFor()
+    assert.equal(await page.locator('.rules td code').textContent(), 'ink')
+    assert.equal(await page.locator('.rules li').count(), 2)
+    assert.equal(await page.locator('.rules img').count(), 0)
     await button('Components').click()
     await item('Data table').waitFor()
     assert.equal(await page.locator('.component-example').count(), 16)
-    assert.equal(await page.locator('.spec').count(), 0)
-    await approval.click()
-    assert.equal(await approval.getAttribute('aria-checked'), 'false')
-    await app.evaluate(({ dialog }) => {
-      dialog.showMessageBox = async () => ({ response: 1 })
-    })
-    await button('Review and allow').click()
+    assert.equal(initial.componentRuntime, 'built-in')
+    assert.equal(await approval.getAttribute('aria-checked'), 'true')
+    assert.equal(await button('Review and allow').count(), 0)
     await preview('Text input').locator('input').waitFor()
     const live = preview('Button').locator('button')
     await live.waitFor()
@@ -151,6 +158,24 @@ const { unpack } = require('../test-results/core.cjs')
       )
     }
 
+    await agent('scene_apply', {
+      projectId,
+      baseRevision: 3,
+      requestId: 'wrong-props',
+      operations: [
+        {
+          op: 'create',
+          id: 'invalid',
+          kind: 'html',
+          rect: [1000, 0, 500, 300],
+          html: `<div data-wm-component="Base.badge" data-wm-props='{"tone":"danger"}'></div><div data-wm-component="Base.tabs" data-wm-props='{"selected":0}'></div>`,
+        },
+      ],
+    })
+    const invalid = await agent('inspect', { projectId, itemId: 'invalid' })
+    assert.equal(invalid.elements.filter((el) => el.error).length, 2)
+    assert.match(invalid.elements[0].text, /tone.*warning, error/)
+    assert.match(invalid.elements[1].text, /selected must be a string/)
     await category.selectOption('Data display')
     const table = preview('Data table')
     await table.locator('table').waitFor()
@@ -210,8 +235,24 @@ const { unpack } = require('../test-results/core.cjs')
       ),
       true,
     )
+    assert.equal((await agent('system_read', { systemId })).componentRuntime, 'disabled')
+    await approval.click()
+    await preview('Tabs').getByText('Overview').waitFor()
     await resize(1210, 844)
     if (await page.locator('.systemReveal').isVisible()) await button('Show sidebar').click()
+    await page.locator('.systemRow', { hasText: 'Roam' }).click()
+    await button('Components').click()
+    await approval.click()
+    await button('Review and allow').waitFor()
+    assert.equal((await agent('system_read', { systemId: 'roam' })).componentRuntime, 'needs-approval')
+    await approval.click()
+    assert.equal(await approval.getAttribute('aria-checked'), 'false')
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1 })
+    })
+    await button('Review and allow').click()
+    await page.frameLocator('iframe[title="Button preview"]').locator('button').waitFor()
+    assert.equal((await agent('system_read', { systemId: 'roam' })).componentRuntime, 'approved')
     await page.locator('.systemRow', { hasText: 'Workmat' }).click()
     await button('Components').click()
     await page.getByText('No component bundle').waitFor()

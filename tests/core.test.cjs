@@ -165,7 +165,7 @@ test('system authoring, upgrades, pins, CSS and independent archive import', (t)
   }
 })
 test('starter components are optional, editable, scoped and portable', (t) => {
-  const { call } = sandbox(t),
+  const { call, service } = sandbox(t),
     other = sandbox(t)
   const { example, componentStarter } = call('system_guide')
   const systemId = example.manifest.id
@@ -178,6 +178,7 @@ test('starter components are optional, editable, scoped and portable', (t) => {
   assert.throws(() => call('system_apply', args, { ...owner, rights: ['systemRead'] }), { code: 'FORBIDDEN' })
   const draft = call('system_apply', args)
   assert.deepEqual(call('system_apply', args), draft)
+  assert.equal(read().componentRuntime, 'built-in')
   const { manifest, files } = read()
   const c = manifest.components
   assert.equal(c.exports.length, 16)
@@ -190,6 +191,11 @@ test('starter components are optional, editable, scoped and portable', (t) => {
   const retry = { ...args, requestId: 'duplicate', baseDraft: draft.draft }
   assert.throws(() => call('system_apply', retry), /already exists/)
   assert.throws(() => call('system_apply', { ...retry, manifest }), /set to null/)
+  for (const file of [c.script, c.stylesheet]) {
+    const modified = read()
+    modified.files[file] = hash('changed')
+    assert.equal(service.componentRuntime(modified), 'needs-approval')
+  }
   const bundle = { [c.script]: files[c.script], [c.stylesheet]: files[c.stylesheet] }
   const edit = { ...initial, manifest, files: bundle, requestId: 'rename', baseDraft: draft.draft }
   assert.throws(() =>
@@ -201,6 +207,7 @@ test('starter components are optional, editable, scoped and portable', (t) => {
   const { base64 } = call('system_export', { systemId })
   assert.deepEqual(other.call('system_import', { base64 }), ref)
   const imported = other.call('system_read', { systemId })
+  assert.equal(imported.componentRuntime, 'needs-approval')
   assert.equal(imported.manifest.components.props['Base.button'].title, 'Action button')
   for (const name of Object.keys(bundle)) assert.equal(imported.files[name], bundle[name])
   const sample = other.call('system_import', {
@@ -433,4 +440,149 @@ test('a system upgrade checks the CSS variables on existing pages before committ
     )
   }
   assert.equal(call('scene_read', { projectId }).revision, 3)
+})
+test('binding can preview and link CSS colors without replacing unrelated source', (t) => {
+  const { call, create } = sandbox(t)
+  const projectId = create()
+  const { example } = call('system_guide')
+  const { id: systemId } = example.manifest
+  const draft = call('system_apply', {
+    ...example,
+    tokens: { color: { ink: '#AABBCC', action: '#123456', surface: '#FFFFFF', 'on-action': '#FFFFFF' } },
+    baseDraft: 0,
+    requestId: 'draft',
+  })
+  const system = call('system_publish', { systemId, baseDraft: draft.draft, requestId: 'pub' })
+  const html = `<style>/* #abc */ #abc{color:#AbC;background:linear-gradient(#123456,#fff);fill:url(#abc);content:"#abc";border-color:var(--custom,#abc)}</style>
+<div style='border:1px solid #aabbcc' title="#abc">#abc</div><svg><path fill="#ABC" stroke="url(#abc)"/></svg>`
+  const frame = { op: 'create', kind: 'html', rect: [0, 0, 100, 100], html }
+  call('scene_apply', {
+    projectId,
+    baseRevision: 1,
+    requestId: 'frames',
+    operations: [
+      { ...frame, id: 'home' },
+      { ...frame, id: 'locked', locked: true },
+      { ...frame, id: 'local', html: '<style>:root{--ink:#112233}p{color:#abc}</style>' },
+      { ...frame, id: 'simple', html: '<p style="color:#abc">Text</p>' },
+    ],
+  })
+  const bind = { projectId, baseRevision: 2, system, requestId: 'bind' }
+  const pin = call('system_bind', bind)
+  assert(pin.framesWithoutVariables.includes('simple'))
+  const args = { ...bind, baseRevision: 3, linkColors: true, requestId: 'link' }
+  const preview = call('system_bind', { ...args, preview: true })
+  assert.deepEqual(preview.colors, [
+    { id: 'home', linked: 4, review: ['#ffffff'] },
+    { id: 'locked', locked: true },
+    { id: 'local', linked: 0, review: ['#aabbcc'] },
+    { id: 'simple', linked: 1, review: [] },
+  ])
+  const read = () => call('scene_read', { projectId, source: true })
+  assert.equal(read().revision, 3)
+  assert.equal(read().items[0].html, html)
+  const result = call('system_bind', args)
+  assert.deepEqual(result.colors, preview.colors)
+  assert.deepEqual(result.ids, ['home', 'simple'])
+  assert.deepEqual(call('system_bind', args), result)
+  assert.equal(
+    read().items[0].html,
+    html
+      .replace('#AbC', 'var(--ink)')
+      .replace('#123456', 'var(--action)')
+      .replace('#aabbcc', 'var(--ink)')
+      .replace('#ABC', 'var(--ink)'),
+  )
+  assert.equal(read().items[1].html, html)
+  assert.equal(read().items[3].html, '<p style="color:var(--ink)">Text</p>')
+  assert.throws(() => call('system_bind', { ...args, system: null, baseRevision: 4, requestId: 'detach' }))
+})
+
+test('local HTML is scoped, bounded, atomic and copied into the revision', (t) => {
+  const { writeFileSync, linkSync, symlinkSync } = require('node:fs')
+  const { create, call, service } = sandbox(t)
+  t.after(() => service.inboxes.clear())
+  const projectId = create()
+  const { htmlInbox } = call('workmat_info')
+  assert.equal(call('workmat_info', {}, { ...owner, rights: ['read'] }).htmlInbox, undefined)
+  const html = '<h1>Local 🎨</h1>'
+  const path = join(htmlInbox, 'frame.html')
+  writeFileSync(path, html)
+  const args = {
+    projectId,
+    baseRevision: 1,
+    requestId: 'local',
+    operations: [{ op: 'create', id: 'home', kind: 'html', rect: [0, 0, 200, 200], htmlFile: 'frame.html' }],
+  }
+  assert.throws(() => call('scene_apply', args, { ...owner, id: 'another' }), /regular HTML/)
+  const invalid = (op) =>
+    assert.throws(() =>
+      call('scene_apply', { ...args, operations: [...args.operations, { op: 'update', id: 'home', ...op }] }),
+    )
+  for (const htmlFile of ['../frame.html', 'C:\\frame.html', '/frame.html', 'file.txt', 'missing.html'])
+    invalid({ htmlFile })
+  invalid({ htmlFile: 'frame.html', html })
+  if (process.platform !== 'win32') {
+    symlinkSync(path, join(htmlInbox, 'alias.html'))
+    invalid({ htmlFile: 'alias.html' })
+  }
+  const second = join(htmlInbox, 'second.html')
+  linkSync(path, second)
+  invalid({ htmlFile: 'second.html' })
+  rmSync(second)
+  writeFileSync(second, Buffer.alloc(4000001))
+  invalid({ htmlFile: 'second.html' })
+  writeFileSync(second, Buffer.from([255]))
+  invalid({ htmlFile: 'second.html' })
+  assert.equal(call('scene_read', { projectId }).revision, 1)
+  const result = call('scene_apply', args)
+  rmSync(path)
+  assert.deepEqual(call('scene_apply', args), JSON.parse(JSON.stringify(result)))
+  writeFileSync(second, 'Updated')
+  call('scene_apply', {
+    projectId,
+    baseRevision: 2,
+    requestId: 'updated',
+    operations: [{ op: 'update', id: 'home', htmlFile: 'second.html' }],
+  })
+  service.inboxes.clear()
+  assert(!existsSync(htmlInbox))
+  const read = (revision) => call('scene_read', { projectId, revision, source: true }).items[0]
+  assert.equal(read(2).html, html)
+  assert.equal(read(3).html, 'Updated')
+  assert(!('htmlFile' in read(3)))
+})
+
+test('desktop links check grants, revision, visibility and route syntax', (t) => {
+  const { parseLink } = require('../test-results/core.cjs')
+  const { create, call } = sandbox(t)
+  const projectId = create()
+  call('scene_apply', {
+    projectId,
+    requestId: 'new',
+    baseRevision: 1,
+    operations: [{ op: 'create', id: 'main', kind: 'html', html: 'OK', rect: [0, 0, 100, 100] }],
+  })
+  const target = { projectId, itemId: 'main', revision: 2 }
+  const { url } = call('workmat_link', target)
+  assert.equal(url, 'workmat://project/' + projectId + '/revision/2/frame/main')
+  assert.deepEqual(parseLink(url), target)
+  for (const invalid of [
+    url + '?open=1',
+    url + '#fragment',
+    url + '/..',
+    url + '%2f',
+    url.replace('project', 'approve'),
+    url.replace('project', 'user@project'),
+    'file:///tmp/a.workmat',
+  ])
+    assert.equal(parseLink(invalid), undefined)
+  assert.throws(() => call('workmat_link', target, { ...owner, projects: [] }), { code: 'FORBIDDEN' })
+  assert.throws(() => call('workmat_link', { ...target, revision: 1 }), /unavailable/)
+  assert.throws(() => call('workmat_link', { projectId, systemId: 'roam' }))
+  assert.throws(() => call('workmat_link', { systemId: 'roam' }, { ...owner, rights: ['read'] }), {
+    code: 'FORBIDDEN',
+  })
+  call('project_manage', { projectId, action: 'archive' })
+  assert.throws(() => call('workmat_link', { projectId }), /Trash/)
 })

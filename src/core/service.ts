@@ -6,6 +6,7 @@ import {
   failure,
   item,
   type Grant,
+  type Args,
   type Tool,
   type Scene,
   type Item,
@@ -13,8 +14,11 @@ import {
 import { place, overlaps } from './geometry'
 import { Store, page, changed, unique, ref, checkSystemChange } from './store'
 import { hash, json, bytes, MAX } from './files'
-import { addStarter } from './starter'
-import { buildSystem, exportSystem, importSystem, systemGuide } from './systems'
+import { addStarter, starterFiles } from './starter'
+import { HtmlInboxes } from './inbox'
+import { workmatLink } from './links'
+import { linkColors } from './link-colors'
+import { type System, buildSystem, exportSystem, importSystem, systemGuide } from './systems'
 
 export type Preview = (tool: string, args: any, client: string) => Promise<any>
 const writes = new Set([
@@ -35,6 +39,11 @@ export function allow(g: Grant, tool: Tool, a: any) {
   if (a.projectId && g.projects) check(g.projects.includes(a.projectId), 'Project access denied', 'FORBIDDEN')
   const sid = a.systemId || a.manifest?.id || a.system?.id
   if (sid && g.systems) check(g.systems.includes(sid), 'System access denied', 'FORBIDDEN')
+  if (tool === 'workmat_link') {
+    if (a.systemId || (!a.projectId && g.rights.includes('systemRead'))) need('systemRead')
+    else need('read')
+    return
+  }
   if (tool.startsWith('system_')) {
     need('systemRead')
     if (tool === 'system_apply' || a.draft) need('draft')
@@ -100,13 +109,25 @@ export function toolsFor(g?: Grant) {
     })
 }
 export class Service {
+  inboxes = new HtmlInboxes()
   views = new Map<string, any>()
   jobs = new Map<string, { client: string; projectId: string; status: string; result?: any }>()
   uploads = new Map<string, Buffer>()
   preview?: Preview
   changed?: (kind: string, subject?: string) => void
   busy = false
-  constructor(public store: Store) {}
+  constructor(
+    public store: Store,
+    public componentPrefs: () => { approved: string[]; disabledStarters?: string[] } = () => ({
+      approved: [],
+    }),
+  ) {}
+  componentRuntime(s: System) {
+    if (!s.manifest.components) return 'none'
+    const prefs = this.componentPrefs()
+    if (starterFiles(s)) return prefs.disabledStarters?.includes(s.digest) ? 'disabled' : 'built-in'
+    return prefs.approved.includes(s.digest) ? 'approved' : 'needs-approval'
+  }
   call(tool: Tool, args: unknown, g: Grant, crop?: Buffer): any {
     check(!this.busy, 'Workspace is moving', 'BUSY')
     check(Object.hasOwn(schemas, tool), 'Unknown command')
@@ -149,6 +170,8 @@ export class Service {
       viewKey = g.id + ':' + key
     if (key) db.getProject(key)
     switch (tool) {
+      case 'workmat_link':
+        return { url: workmatLink(db, a) }
       case 'workmat_info':
         return {
           version: '0.1.0',
@@ -156,9 +179,23 @@ export class Service {
           sequence: db.sequence,
           permissions: g,
           limits: { items: 10000, operations: 2000, assetBytes: MAX, sceneBytes: 16000000 },
+          ...(g.rights.includes('read') && g.rights.includes('write')
+            ? {
+                htmlInbox: this.inboxes.folder(g.id),
+                htmlFiles:
+                  'Copy UTF-8 .html files here. Use htmlFile with the filename only in scene_apply. Limit 4 MB each. Temporary copies are removed when Workmat quits.',
+              }
+            : {}),
           coordinates: 'CSS pixels. Right and down are positive. Rectangles use x, y, width, height.',
-          features: { systemVersioning: true, render: !!this.preview, network: false, pageScripts: false },
-          help: 'Start with project_list or project_manage. Read system_guide before you create a design system.',
+          features: {
+            systemVersioning: true,
+            render: !!this.preview,
+            network: false,
+            pageScripts: false,
+            components:
+              'Workmat loads enabled bundles automatically. Use data-wm-component without script tags. Built-in components run with page scripts off. Check system_read.componentRuntime.',
+          },
+          help: 'Use workmat_link to share a desktop link. Start with project_list or project_manage. Read system_guide before you create a design system.',
         }
       case 'project_list':
         return db.list(a, g)
@@ -249,12 +286,15 @@ export class Service {
         return db.systems(a, g)
       case 'system_read': {
         const s = a.draft ? db.draft(a.systemId) : db.system(a.systemId, a.version, a.digest)
-        check(s, 'No draft found')
+        check(
+          s,
+          'No draft found. Publishing removes the draft. For the latest published version call system_read with systemId only. For a specific version include version and digest.',
+        )
         if (a.file) {
           check(Object.hasOwn(s.files, a.file), 'Unknown file')
           return { file: a.file, base64: db.blobs.get(s.files[a.file]).toString('base64') }
         }
-        return s
+        return { ...s, componentRuntime: this.componentRuntime(s) }
       }
       case 'system_diff': {
         const first = db.system(a.systemId, a.from),
@@ -280,13 +320,8 @@ export class Service {
           affected,
         }
       }
-      case 'system_bind': {
-        db.checkBase(key, a.baseRevision)
-        const s = db.scene(key)
-        const next = db.validate(key, { ...s, system: a.system || undefined })
-        checkSystemChange(db, s, next)
-        return changed(s, next)
-      }
+      case 'system_bind':
+        return this.bind(a, g)
       case 'system_export':
         return {
           mime: 'application/zip',
@@ -344,6 +379,33 @@ export class Service {
       }
     }
   }
+  private bind(a: Args<'system_bind'>, g: Grant) {
+    const db = this.store
+    db.checkBase(a.projectId, a.baseRevision)
+    const before = db.scene(a.projectId)
+    const next = {
+      ...before,
+      items: before.items.map((item) => ({ ...item })),
+      system: a.system || undefined,
+    }
+    checkSystemChange(db, before, next)
+    const pin = next.system
+    check(!a.linkColors || pin, 'Color linking requires a design system')
+    const colors =
+      a.linkColors && pin
+        ? linkColors(next, db.system(pin.id, pin.version, pin.digest).tokens.color || {})
+        : undefined
+    const result = a.preview
+      ? changed(before, db.validate(a.projectId, next))
+      : db.commit(a.projectId, next, a.summary || 'Change design system', g)
+    if (!pin) return result
+    const framesWithoutVariables = next.items
+      .filter(
+        (i) => i.kind === 'html' && !/var\(\s*--/i.test(i.html!) && !i.html!.includes('data-wm-component'),
+      )
+      .map((i) => i.id)
+    return { ...result, colors, framesWithoutVariables }
+  }
   write(tool: Tool, a: any, g: Grant, crop?: Buffer): any {
     const db = this.store,
       key = a.projectId
@@ -378,17 +440,13 @@ export class Service {
         db.metadata(p)
         return db.getProject(key)
       }
-      case 'scene_apply':
       case 'system_bind':
+        return this.bind(a, g)
+      case 'scene_apply':
       case 'revision_restore': {
         db.checkBase(key, a.baseRevision)
         const s = db.scene(key, tool === 'revision_restore' ? a.revision : undefined)
-        if (tool === 'system_bind') {
-          const previous = { ...s }
-          s.system = a.system || undefined
-          checkSystemChange(db, previous, s)
-        }
-        if (tool === 'scene_apply') apply(s, a.operations)
+        if (tool === 'scene_apply') apply(s, a.operations, (name) => this.inboxes.read(g.id, name))
         return db.commit(
           key,
           s,
@@ -396,7 +454,6 @@ export class Service {
             (
               {
                 scene_apply: 'Update canvas',
-                system_bind: 'Change design system',
                 revision_restore: 'Restore revision ' + a.revision,
               } as any
             )[tool],
@@ -470,9 +527,17 @@ export class Service {
     }
   }
 }
-function apply(s: Scene, ops: any[]) {
+function apply(s: Scene, ops: any[], readHtml: (name: string) => string) {
+  let fileBytes = 0
   const items = new Map(s.items.map((i) => [i.id, i]))
-  for (const { op, ...v } of ops) {
+  for (const { op, htmlFile, ...v } of ops) {
+    if (htmlFile !== undefined) {
+      check(v.html === undefined, 'Supply html or htmlFile, not both')
+      check((op === 'create' ? v.kind : items.get(v.id)?.kind) === 'html', 'htmlFile requires an HTML frame')
+      v.html = readHtml(htmlFile)
+      fileBytes += Buffer.byteLength(v.html)
+      check(fileBytes <= 16_000_000, 'HTML files exceed 16 MB per batch')
+    }
     if (op === 'layout') {
       Object.assign(s, v)
       continue

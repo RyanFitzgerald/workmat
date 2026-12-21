@@ -16,6 +16,8 @@ import { join, extname, basename } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { z } from 'zod'
+import { parseLink } from '../core/links'
+import { starterFiles } from '../core/starter'
 import { Service } from '../core/service'
 import { visible } from '../core/geometry'
 import { Store } from '../core/store'
@@ -24,6 +26,7 @@ import { atomic, media, readPackage } from '../core/files'
 import { importSystem } from '../core/systems'
 import { Documents, componentHTML } from './document'
 import { Preview, restrict } from './preview'
+import { bundledSkill, installSkill, skillStatus } from './skills'
 import { Workspace } from './workspace'
 import { connectionSettings, issue, unlock, manualConfiguration, revoke } from './connections'
 import { installLauncher, pathTarget, enableCommand, type Runtime } from './launcher'
@@ -83,6 +86,7 @@ function prefs() {
     root,
     theme,
     approved,
+    disabledStarters: workspace.conf.disabledStarters,
     hosted,
     port,
     ...connectionSettings(workspace, runtime),
@@ -113,6 +117,25 @@ function overlay() {
     height: 31,
     color: nativeTheme.shouldUseDarkColors ? '#1c1e23' : '#ffffff',
     symbolColor: nativeTheme.shouldUseDarkColors ? '#f4f5f7' : '#101716',
+  }
+}
+let ready = false
+let pendingLink = process.argv.find((arg) => arg.startsWith('workmat:'))
+function followLink(url: string) {
+  if (!service || !ready || !win) {
+    pendingLink = url
+    if (service) openWindow()
+    return
+  }
+  openWindow()
+  try {
+    const link = parseLink(url)
+    check(link, 'Invalid Workmat link')
+    const result = service.call('workmat_link', link, owner)
+    check(result.url === url, 'Invalid Workmat link')
+    emit({ link })
+  } catch {
+    emit({ error: 'This link is invalid or its target is unavailable in this workspace.' })
   }
 }
 function openWindow() {
@@ -154,6 +177,7 @@ function openWindow() {
   })
   win.once('ready-to-show', () => win?.show())
   win.on('closed', () => {
+    ready = false
     win = null
     idleCheck()
   })
@@ -188,6 +212,14 @@ let pendingCapture: { id: string; bytes: Buffer } | undefined
 async function local(action: string, a: any) {
   const db = service.store
   switch (action) {
+    case 'ready':
+      ready = true
+      if (pendingLink) {
+        const link = pendingLink
+        pendingLink = undefined
+        followLink(link)
+      }
+      return
     case 'prefs':
       return prefs()
     case 'copyToken':
@@ -216,8 +248,24 @@ async function local(action: string, a: any) {
       if (!result.canceled) return importFile(result.filePaths[0])
       return
     }
+    case 'skillStatus':
+      return skillStatus(runtime)
+    case 'installSkill':
+      return installSkill(runtime, a.target, async (file) => {
+        const { response } = await dialog.showMessageBox(win!, {
+          type: 'warning',
+          message: 'Replace the existing Workmat skill?',
+          detail:
+            'The file differs from the bundled skill. Replacing it will remove any custom instructions.\n\n' +
+            file,
+          buttons: ['Cancel', 'Replace skill'],
+          defaultId: 0,
+          cancelId: 0,
+        })
+        return response === 1
+      })
     case 'saveSkill':
-      return saveFile('SKILL.md', readFileSync(join(root, 'skills', 'workmat', 'SKILL.md')))
+      return saveFile('SKILL.md', bundledSkill(runtime))
     case 'exportDetails': {
       const warnings = new Set<string>()
       const history = db
@@ -233,7 +281,11 @@ async function local(action: string, a: any) {
           for (const f of sys.manifest.fonts)
             if (f.hostedFamily)
               warnings.add(f.family + ' is a hosted font. Its files do not travel with the project.')
-          if (sys.manifest.components && s.items.some((i) => i.html?.includes('data-wm-component'))) {
+          if (
+            sys.manifest.components &&
+            !starterFiles(sys) &&
+            s.items.some((i) => i.html?.includes('data-wm-component'))
+          ) {
             warnings.add(
               workspace.conf.approved.includes(sys.digest)
                 ? 'A recipient must approve the linked components.'
@@ -403,26 +455,32 @@ async function local(action: string, a: any) {
     case 'approve': {
       const s = db.system(a.systemId, a.version, a.digest)
       check(s.manifest.components, 'No bundle')
-      const approved = workspace.conf.approved.filter((d) => d !== s.digest)
-      if (a.allow) {
-        const { response } = await dialog.showMessageBox(win!, {
-          type: 'warning',
-          message: 'Allow this component bundle to run in previews?',
-          detail:
-            s.name +
-            ' ' +
-            s.version +
-            '\nSHA-256 ' +
-            s.digest +
-            '\n\nOnly allow code you have reviewed. This build has not passed independent security review.',
-          buttons: ['Cancel', 'Allow this version'],
-          defaultId: 0,
-          cancelId: 0,
-        })
-        if (response !== 1) return prefs()
-        approved.push(s.digest)
+      if (starterFiles(s)) {
+        const disabledStarters = (workspace.conf.disabledStarters || []).filter((d) => d !== s.digest)
+        if (!a.allow) disabledStarters.push(s.digest)
+        workspace.save({ disabledStarters })
+      } else {
+        const approved = workspace.conf.approved.filter((d) => d !== s.digest)
+        if (a.allow) {
+          const { response } = await dialog.showMessageBox(win!, {
+            type: 'warning',
+            message: 'Allow this component bundle to run in previews?',
+            detail:
+              s.name +
+              ' ' +
+              s.version +
+              '\nSHA-256 ' +
+              s.digest +
+              '\n\nOnly allow code you have reviewed. This build has not passed independent security review.',
+            buttons: ['Cancel', 'Allow this version'],
+            defaultId: 0,
+            cancelId: 0,
+          })
+          if (response !== 1) return prefs()
+          approved.push(s.digest)
+        }
+        workspace.save({ approved })
       }
-      workspace.save({ approved })
       preview.clear()
       docs.docs.clear()
       emit({ refresh: true })
@@ -471,7 +529,7 @@ async function local(action: string, a: any) {
         clipboard.writeText(html)
         return
       }
-      check(workspace.conf.approved.includes(sys.digest), 'Approve this component bundle first.')
+      check(docs.approved(sys), 'Enable live previews for this version first.')
       const doc = docs.create(
         '',
         { items: [], system: { id: sys.id, version: sys.version, digest: sys.digest } },
@@ -505,8 +563,9 @@ async function local(action: string, a: any) {
       throw Error('Unknown local action')
   }
 }
-let initialFile = process.argv.find((arg) => arg.endsWith('.workmat'))
+let initialFile = process.argv.find((arg) => !arg.startsWith('workmat:') && arg.endsWith('.workmat'))
 async function boot() {
+  if (app.isPackaged && !isolated && process.platform === 'win32') app.setAsDefaultProtocolClient('workmat')
   workspace = new Workspace(profile)
   if (workspace.conf.launcher && (runtime.packaged || !workspace.conf.launcher.packaged)) {
     try {
@@ -530,11 +589,11 @@ async function boot() {
     workspace.save({ root: picked.filePaths[0] })
   }
   const db = workspace.open(samples)
-  service = new Service(db)
+  service = new Service(db, () => workspace.conf)
   docs = new Documents(
     () => service.store,
     assets,
-    (s) => workspace.conf.approved.includes(s.digest),
+    (s) => ['built-in', 'approved'].includes(service.componentRuntime(s)),
     (family) => workspace.conf.hosted[family],
     () => workspace.conf.hosted,
   )
@@ -588,7 +647,7 @@ async function boot() {
     (handle) => unlock(workspace, safeStorage, handle),
   )
   if (workspace.conf.port) handleHttp(workspace.conf.port)
-  if (!serviceOnly) openWindow()
+  if (!serviceOnly || pendingLink) openWindow()
   else {
     app.dock?.hide()
     idleCheck()
@@ -660,7 +719,13 @@ else {
     })),
   )
   app.on('window-all-closed', () => idleCheck())
+  app.on('open-url', (e, url) => {
+    e.preventDefault()
+    followLink(url)
+  })
   app.on('second-instance', (_e, args) => {
+    const link = args.find((arg) => arg.startsWith('workmat:'))
+    if (link) return followLink(link)
     if (!args.includes('--service') && service) {
       openWindow()
       const file = args.find((arg) => arg.endsWith('.workmat'))
@@ -680,6 +745,7 @@ else {
     closeSocket?.()
     http?.close()
     preview?.clear()
+    service?.inboxes.clear()
     service?.store.close()
   })
   app

@@ -595,10 +595,14 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
       tabIndex={0}
       aria-label="Project canvas"
       className={presenting ? 'showing' : tool}
-      style={{
-        backgroundColor: scene.background || undefined,
-        backgroundImage: scene.grid === false ? 'none' : undefined,
-      }}
+      style={
+        presenting
+          ? {
+              backgroundColor: scene.background || undefined,
+              backgroundImage: scene.grid === false ? 'none' : undefined,
+            }
+          : undefined
+      }
       onPointerDown={down}
       onPointerMove={drag}
       onPointerUp={up}

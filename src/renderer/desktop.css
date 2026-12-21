@@ -130,10 +130,6 @@ body {
   background: #161621;
   color: white;
 }
-.prose {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 #systemBody pre {
   overflow: auto;
   font: 13px DM;

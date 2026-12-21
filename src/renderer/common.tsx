@@ -199,6 +199,7 @@ export type Prefs = {
   cli: { onPath: boolean; command: string; display: string; args: string[]; installed: boolean }
   destinations: Record<ClientId, string>
   approved: string[]
+  disabledStarters?: string[]
   hosted: Record<string, string>
   port: number
 }

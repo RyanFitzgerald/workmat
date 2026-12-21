@@ -1,5 +1,7 @@
 import source from './components.js' with { type: 'text' }
 import stylesheet from './components.css' with { type: 'text' }
+import { isDeepStrictEqual } from 'node:util'
+import { hash } from '../files'
 import { check } from '../contract'
 import type { Store } from '../store'
 import type { System } from '../systems'
@@ -213,6 +215,20 @@ const files = {
   'components.js': source + '\nconst Base = createBase(' + JSON.stringify(defaults, null, 2) + ')\n',
   'components.css': stylesheet,
 }
+const scriptHash = hash(files['components.js'])
+const styleHash = hash(files['components.css'])
+
+// Never trust a bundle name, a creation flag or an approval from an archive.
+// Compare the entire loader contract, including the list of callable exports.
+export function starterFiles(s: System) {
+  if (
+    s.files[manifest.script] === scriptHash &&
+    s.files[manifest.stylesheet] === styleHash &&
+    isDeepStrictEqual(s.manifest.components, manifest)
+  )
+    return files
+}
+
 export const componentStarter = {
   usage:
     'For a new product UI system, cover the following controls. Use an existing brand library when supplied. Otherwise set starterComponents:true on system_apply with manifest.components:null to add this complete working bundle. For a token-only system omit the flag. Existing systems stay unchanged.',
@@ -221,6 +237,10 @@ export const componentStarter = {
     title,
     category,
     properties: Object.keys(fields),
+    exampleProps: defaults[name],
+    choices: Object.fromEntries(
+      Object.entries(fields).flatMap(([key, field]) => ('enum' in field ? [[key, field.enum]] : [])),
+    ),
   })),
   tokens: {
     color: [
@@ -239,8 +259,11 @@ export const componentStarter = {
     spacing: ['space-1', 'space-2', 'space-3', 'space-4'],
     radius: ['radius-sm', 'radius-md', 'radius-action'],
   },
+  loading:
+    'Workmat loads the bundle automatically. Use the placeholder shown in example. Never add a script tag.',
+  tones: { neutral: 'ink', success: 'success', warning: 'warning', error: 'danger' },
   styling:
-    'Map these roles to the brand. The first declared font becomes --font-primary. Missing roles use neutral defaults. Check text contrast on the actual surfaces.',
+    'For badges and alerts use tone error for the danger colour. Map these roles to the brand. The first declared font becomes --font-primary. Missing roles use neutral defaults. Check text contrast on the actual surfaces.',
   customization:
     'Read the draft with system_read. To customize the code, read the named files, upload replacements with asset_put, then supply the full manifest and files with the next baseDraft and omit starterComponents.',
   authoring:
@@ -248,7 +271,7 @@ export const componentStarter = {
   checks: [
     'Check keyboard focus, hover, pressed and disabled states.',
     'Check invalid and empty fields, loading actions and tables with zero rows.',
-    'Check long labels and narrow screens. Use inspect and render after approval.',
+    'Check long labels and narrow screens. Use inspect and render. Built-in components work with page scripts off. Only custom bundles need local approval.',
   ],
   example: `<div data-wm-component="Base.button" data-wm-props='{"label":"Continue","variant":"primary"}'></div>`,
 }

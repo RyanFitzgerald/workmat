@@ -179,16 +179,33 @@ const { join } = require('node:path')
     assert(feedback.crop)
     assert.equal((await client('comment_context', { projectId, commentId: feedback.id })).images.length, 2)
     await p.getByLabel('Close comments').click()
+    const deck = (await client('project_list', { query: 'Forma pitch deck' })).items[0]
+    await client('scene_apply', {
+      projectId: deck.id,
+      baseRevision: deck.revision,
+      requestId: 'layout',
+      operations: [{ op: 'layout', background: '#E9EBEF', grid: false }],
+    })
     await p.getByText('Forma pitch deck', { exact: true }).first().click()
     await p.waitForSelector('#present')
     await p.waitForFunction(() => document.querySelectorAll('.tile').length >= 4)
     await p.waitForTimeout(450)
+    const canvas = () =>
+      p
+        .locator('#canvas')
+        .evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).backgroundImage])
+    const editor = await canvas()
+    assert.equal(editor[0], 'rgb(20, 22, 26)')
+    assert.match(editor[1], /radial-gradient/)
     await shot('deck')
     await p.click('#present')
     await p.keyboard.press('ArrowRight')
     await p.waitForTimeout(550)
+    assert.deepEqual(await canvas(), ['rgb(233, 235, 239)', 'none'])
     await shot('present')
     await p.keyboard.press('Escape')
+    await p.waitForSelector('#canvas:not(.showing)')
+    assert.deepEqual(await canvas(), editor)
     await p.getByText('Agent access', { exact: true }).first().click()
     await p.waitForSelector('.client-list')
     await shot('access')
