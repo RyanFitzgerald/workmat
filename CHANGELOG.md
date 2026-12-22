@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Agents can connect on Windows. The `workmat` command no longer passes MCP messages through Electron, which cannot read them there. Open Workmat once after you update to refresh the command.
+
 ## 0.1.6
 
 - The sidebar shows the 7 latest projects and design systems. Select **Load more** to see the rest. The open item always stays in the list.
