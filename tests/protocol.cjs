@@ -1,4 +1,4 @@
-const { setup } = require('./harness.cjs')
+const { setup, adapter } = require('./harness.cjs')
 const assert = require('node:assert/strict')
 const { Client, StreamableHTTPClientTransport } = require('@modelcontextprotocol/client')
 const { StdioClientTransport } = require('@modelcontextprotocol/client/stdio')
@@ -26,9 +26,14 @@ async function test() {
   }
   const stdio = (i) =>
     new StdioClientTransport({
-      command: process.env.WORKMAT_BINARY || require('electron'),
-      args: [...(process.env.WORKMAT_BINARY ? [] : [root]), 'mcp', '--stdio'],
-      env: { WORKMAT_PROFILE: profile, WORKMAT_TOKEN: tokens[i] },
+      ...(process.platform === 'win32'
+        ? adapter(profile, tokens[i])
+        : {
+            // Clients set up before 0.1.6 start the app itself until it refreshes the launcher.
+            command: process.env.WORKMAT_BINARY || require('electron'),
+            args: [...(process.env.WORKMAT_BINARY ? [] : [root]), 'mcp', '--stdio'],
+            env: { WORKMAT_PROFILE: profile, WORKMAT_TOKEN: tokens[i] },
+          }),
       stderr: 'pipe',
     })
   const names = async (c) => (await c.listTools()).tools.map((t) => t.name)

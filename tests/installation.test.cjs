@@ -91,6 +91,11 @@ test('launcher keeps the same executable path after a move and respects other co
     const second = installLauncher(ws, { ...rt, packaged: true, executable: process.execPath })
     assert.equal(first, second)
     assert.equal(execFileSync(second, ['-p', '"moved"'], { encoding: 'utf8' }).trim(), 'moved')
+    // The MCP command runs the relay and passes on its exit code.
+    const env = { ...process.env, WORKMAT_CONNECTION: '', WORKMAT_TOKEN: '' }
+    const relay = spawnSync(second, ['mcp', '--stdio'], { encoding: 'utf8', env })
+    assert.equal(relay.status, 1)
+    assert.match(relay.stderr, /Missing Workmat connection/)
   }
   writeFileSync(bin, 'unrelated command')
   assert.throws(() => installLauncher(ws, rt), /another installation/)

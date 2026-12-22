@@ -30,7 +30,7 @@ function startService(args: string[], failed: () => void) {
   child.on('error', failed)
   child.unref()
 }
-// Connects a client's stdio to the app. Must not need Electron: macOS runs this as plain Node.
+// Connects a client's stdio to the app. Must not need Electron: the launchers run this as plain Node.
 export function relay(profile: string, launchArgs: string[], done: (n: number) => void) {
   const handle = process.env.WORKMAT_CONNECTION
   const credential = handle || process.env.WORKMAT_TOKEN

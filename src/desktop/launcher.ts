@@ -26,6 +26,7 @@ export function installLauncher(ws: Workspace, runtime: Runtime) {
     command: runtime.executable,
     args: runtime.packaged ? [] : [runtime.source],
     profile: runtime.isolated ? ws.profile : '',
+    adapter: [join(runtime.source, 'dist', 'adapter.cjs'), ws.profile],
   }
   const file = windows
     ? readFileSync(
@@ -47,11 +48,7 @@ export function installLauncher(ws: Workspace, runtime: Runtime) {
           "  'mcp --stdio')",
           // The relay needs no display, so run it as Node. Only the app itself starts Electron.
           '    export ELECTRON_RUN_AS_NODE=1',
-          '    exec ' +
-            [target.command, join(runtime.source, 'dist', 'adapter.cjs'), ws.profile, ...target.args]
-              .map(quote)
-              .join(' ') +
-            ' ;;',
+          '    exec ' + [target.command, ...target.adapter, ...target.args].map(quote).join(' ') + ' ;;',
           "  ''|workmat:*|*.workmat) ;;",
           '  -h|--help) echo "$usage"; exit 0 ;;',
           '  *) echo "$usage" >&2; exit 2 ;;',

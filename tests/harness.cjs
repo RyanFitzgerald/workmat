@@ -6,6 +6,19 @@ const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { _electron } = require('playwright-core')
 const root = join(__dirname, '..')
+// Starts the relay as the installed launcher does.
+function adapter(profile, token) {
+  const binary = process.env.WORKMAT_BINARY
+  const env = { ...process.env, WORKMAT_PROFILE: profile, WORKMAT_TOKEN: token }
+  if (!binary)
+    return { command: process.execPath, args: [join(root, 'scripts/cli.cjs'), 'mcp', '--stdio'], env }
+  const resources = join(binary, process.platform === 'darwin' ? '../../Resources' : '../resources')
+  return {
+    command: binary,
+    args: [join(resources, 'app.asar', 'dist', 'adapter.cjs'), profile],
+    env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+  }
+}
 async function setup({ labels = ['Author', 'Reviewer'], grants = [], launchArgs = [] } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'wm-test-'))
   const ws = new Workspace(profile)
@@ -51,11 +64,7 @@ async function setup({ labels = ['Author', 'Reviewer'], grants = [], launchArgs 
   const clients = []
   async function connect(i) {
     const client = new Client({ name: 'wm-test-' + i, version: '1.0' })
-    const transport = new StdioClientTransport({
-      command: process.env.WORKMAT_BINARY || process.execPath,
-      args: [...(process.env.WORKMAT_BINARY ? [] : [join(root, 'scripts/cli.cjs')]), 'mcp', '--stdio'],
-      env: { ...env, WORKMAT_TOKEN: tokens[i] || 'invalid' },
-    })
+    const transport = new StdioClientTransport(adapter(profile, tokens[i] || 'invalid'))
     await client.connect(transport)
     clients.push(client)
     const call = async (name, args = {}) => {
@@ -76,4 +85,4 @@ async function setup({ labels = ['Author', 'Reviewer'], grants = [], launchArgs 
   }
   return { app, profile, tokens, token: tokens[0], page, connect, close, sys }
 }
-module.exports = { setup }
+module.exports = { setup, adapter }
