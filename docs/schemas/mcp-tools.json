@@ -169,29 +169,9 @@
           },
           "region": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              },
-              {
-                "type": "number",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 4,
             "maxItems": 4
           },
@@ -257,29 +237,9 @@
                     },
                     "rect": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 4,
                       "maxItems": 4
                     },
@@ -314,19 +274,9 @@
                     },
                     "viewport": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 30000
-                        },
-                        {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 30000
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 2,
                       "maxItems": 2
                     },
@@ -406,47 +356,17 @@
                     },
                     "crop": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 4,
                       "maxItems": 4
                     },
                     "focal": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        },
-                        {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 2,
                       "maxItems": 2
                     },
@@ -497,29 +417,9 @@
                     },
                     "rect": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 4,
                       "maxItems": 4
                     },
@@ -554,19 +454,9 @@
                     },
                     "viewport": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 30000
-                        },
-                        {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 30000
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 2,
                       "maxItems": 2
                     },
@@ -646,47 +536,17 @@
                     },
                     "crop": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "minimum": -100000000,
-                          "maximum": 100000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        },
-                        {
-                          "type": "number",
-                          "exclusiveMinimum": 0,
-                          "maximum": 1000000
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 4,
                       "maxItems": 4
                     },
                     "focal": {
                       "type": "array",
-                      "items": [
-                        {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        },
-                        {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        }
-                      ],
-                      "additionalItems": false,
+                      "items": {
+                        "type": "number"
+                      },
                       "minItems": 2,
                       "maxItems": 2
                     },
@@ -1048,63 +908,17 @@
           },
           "area": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "exclusiveMinimum": 0,
-                    "maximum": 1000000
-                  },
-                  {
-                    "type": "number",
-                    "const": 0
-                  }
-                ]
-              },
-              {
-                "anyOf": [
-                  {
-                    "type": "number",
-                    "exclusiveMinimum": 0,
-                    "maximum": 1000000
-                  },
-                  {
-                    "type": "number",
-                    "const": 0
-                  }
-                ]
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 4,
             "maxItems": 4
           },
           "scroll": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 2,
             "maxItems": 2
           },
@@ -1475,29 +1289,9 @@
           },
           "region": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              },
-              {
-                "type": "number",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 4,
             "maxItems": 4
           },
@@ -1588,19 +1382,9 @@
           },
           "position": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 2,
             "maxItems": 2
           },
@@ -1615,19 +1399,9 @@
           },
           "scroll": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 2,
             "maxItems": 2
           }
@@ -1692,24 +1466,9 @@
           },
           "camera": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": 0.01,
-                "maximum": 16
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 3,
             "maxItems": 3
           },
@@ -1739,19 +1498,9 @@
           },
           "scroll": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 2,
             "maxItems": 2
           },
@@ -1794,29 +1543,9 @@
           },
           "region": {
             "type": "array",
-            "items": [
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "minimum": -100000000,
-                "maximum": 100000000
-              },
-              {
-                "type": "number",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              },
-              {
-                "type": "number",
-                "exclusiveMinimum": 0,
-                "maximum": 1000000
-              }
-            ],
-            "additionalItems": false,
+            "items": {
+              "type": "number"
+            },
             "minItems": 4,
             "maxItems": 4
           },

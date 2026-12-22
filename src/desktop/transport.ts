@@ -1,27 +1,14 @@
 import { Server, createMcpHandler } from '@modelcontextprotocol/server'
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { toNodeHandler } from '@modelcontextprotocol/node'
-import { createServer, createConnection, type Socket } from 'node:net'
+import { createServer, type Socket } from 'node:net'
 import { createServer as httpServer } from 'node:http'
-import { lstatSync, rmSync, chmodSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { hash } from '../core/files'
+import { rmSync } from 'node:fs'
 import { version } from '../../package.json'
 import { check, failure, type Tool, type Grant } from '../core/contract'
 import { Service, toolsFor } from '../core/service'
+import { endpoint, ensureSocketDirectory } from './relay'
 
-export function endpoint(profile: string) {
-  const suffix = 'workmat-' + hash(profile).slice(0, 20)
-  if (process.platform === 'win32') return '\\\\.\\pipe\\' + suffix
-  return join('/tmp', suffix, 'agent.sock')
-}
-function ensureSocketDirectory(path: string) {
-  const dir = join(path, '..')
-  mkdirSync(dir, { mode: 0o700, recursive: true })
-  const st = lstatSync(dir)
-  check(st.isDirectory() && st.uid === process.getuid!(), 'Unsafe socket directory')
-  chmodSync(dir, 0o700)
-}
 export function server(service: Service, grant: () => Grant | undefined) {
   const server = new Server({ name: 'workmat', version }, { capabilities: { tools: {} } })
   server.setRequestHandler('tools/list', async () => ({ tools: toolsFor(grant()) as any }))
@@ -114,35 +101,6 @@ export function listen(
     for (const socket of sockets) socket.destroy()
     listener.close()
   }
-}
-export function relay(profile: string, token: string, start: () => void, done: (n: number) => void) {
-  if (process.platform !== 'win32') ensureSocketDirectory(endpoint(profile))
-  let attempts = 0
-  const connect = () => {
-    const socket = createConnection(endpoint(profile))
-    let connected = false
-    socket.once('connect', () => {
-      connected = true
-      socket.write(token + '\n')
-      process.stdin.pipe(socket).pipe(process.stdout, { end: false })
-      process.stdin.on('end', () => socket.end())
-    })
-    socket.on('error', () => {})
-    socket.once('close', () => {
-      if (connected) {
-        done(0)
-        return
-      }
-      if (++attempts === 1) start()
-      if (attempts > 120) {
-        console.error('Workmat service unavailable')
-        done(1)
-        return
-      }
-      setTimeout(connect, 100)
-    })
-  }
-  connect()
 }
 export function loopback(port: number, svc: Service, auth: Auth) {
   const listener = httpServer(async (req, res) => {

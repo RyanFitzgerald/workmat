@@ -14,7 +14,6 @@ import {
 } from 'electron'
 import { join, extname, basename } from 'node:path'
 import { existsSync, readFileSync } from 'node:fs'
-import { spawn } from 'node:child_process'
 import { z } from 'zod'
 import { parseLink, linkServer, linkPort, workmatLink } from '../core/links'
 import { starterFiles } from '../core/starter'
@@ -31,7 +30,8 @@ import { bundledSkill, installSkill, skillStatus } from './skills'
 import { Workspace } from './workspace'
 import { connectionSettings, issue, unlock, manualConfiguration, revoke } from './connections'
 import { installLauncher, pathTarget, enableCommand, type Runtime } from './launcher'
-import { listen, relay, loopback } from './transport'
+import { listen, loopback } from './transport'
+import { relay } from './relay'
 
 app.setName('Workmat')
 app.commandLine.appendSwitch('force-color-profile', 'srgb')
@@ -706,28 +706,7 @@ async function boot() {
 }
 if (adapter) {
   app.dock?.hide()
-  const handle = process.env.WORKMAT_CONNECTION
-  const plain = process.env.WORKMAT_TOKEN
-  delete process.env.WORKMAT_TOKEN
-  delete process.env.WORKMAT_CONNECTION
-  const credential = handle || plain
-  if (credential && /^[a-f0-9]{64}$/.test(credential)) {
-    relay(
-      profile,
-      handle ? 'ref:' + handle : credential,
-      () => {
-        spawn(process.execPath, [...launchArgs, '--service'], {
-          stdio: 'ignore',
-          detached: true,
-          env: process.env,
-        }).unref()
-      },
-      (n) => app.exit(n),
-    )
-  } else {
-    console.error('Missing Workmat connection. Check Settings → Agent access.')
-    app.exit(1)
-  }
+  relay(profile, launchArgs, (n) => app.exit(n))
 } else if (!app.requestSingleInstanceLock()) app.quit()
 else {
   protocol.registerSchemesAsPrivileged(

@@ -16,7 +16,7 @@ const [desktop, , renderer] = await Promise.all([
   build({
     ...ext,
     metafile: true,
-    entryPoints: ['src/desktop/main.ts', 'src/desktop/preload.ts'],
+    entryPoints: ['src/desktop/main.ts', 'src/desktop/preload.ts', 'src/desktop/adapter.ts'],
     outdir: 'dist',
     outExtension: { '.js': '.cjs' },
   }),

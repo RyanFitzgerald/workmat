@@ -42,13 +42,21 @@ export function installLauncher(ws: Workspace, runtime: Runtime) {
           // Electron aborts before any script runs when it cannot reach the display, as in an
           // agent's sandboxed shell. Answer anything but the app's own arguments here.
           "usage='Usage: workmat [mcp --stdio | workmat://LINK | FILE.workmat]'",
+          ...(target.profile ? ['export WORKMAT_PROFILE=' + quote(target.profile)] : []),
           'case "$*" in',
-          "  ''|'mcp --stdio'|workmat:*|*.workmat) ;;",
+          "  'mcp --stdio')",
+          // The relay needs no display, so run it as Node. Only the app itself starts Electron.
+          '    export ELECTRON_RUN_AS_NODE=1',
+          '    exec ' +
+            [target.command, join(runtime.source, 'dist', 'adapter.cjs'), ws.profile, ...target.args]
+              .map(quote)
+              .join(' ') +
+            ' ;;',
+          "  ''|workmat:*|*.workmat) ;;",
           '  -h|--help) echo "$usage"; exit 0 ;;',
           '  *) echo "$usage" >&2; exit 2 ;;',
           'esac',
           'unset ELECTRON_RUN_AS_NODE',
-          ...(target.profile ? ['export WORKMAT_PROFILE=' + quote(target.profile)] : []),
           'exec ' + [target.command, ...target.args].map(quote).join(' ') + ' "$@"',
           '',
         ].join('\n'),

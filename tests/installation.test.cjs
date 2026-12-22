@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { mkdirSync, writeFileSync, readFileSync, existsSync, mkdtempSync, rmSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawnSync } = require('node:child_process')
 const {
   Workspace,
   checkKeychainHome,
@@ -20,6 +20,7 @@ const {
   revoke,
   connectionSettings,
   owner,
+  descriptions,
 } = require('../test-results/core.cjs')
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "workmat's test "))
@@ -57,25 +58,26 @@ test('launcher keeps the same executable path after a move and respects other co
       [first, 'one'],
       [second, 'two'],
     ]) {
-      writeFileSync(
-        name,
-        '#!/bin/sh\n[ -z "$ELECTRON_RUN_AS_NODE" ] || exit 1\nprintf "%s" "' + version + ' $1 $2"\n',
-        { mode: 0o700 },
-      )
+      writeFileSync(name, '#!/bin/sh\nprintf "%s" "' + version + ' $ELECTRON_RUN_AS_NODE $1 $2"\n', {
+        mode: 0o700,
+      })
       const cmd = installLauncher(ws, { ...rt, packaged: true, executable: name })
       assert.equal(cmd, bin)
       assert.equal(
-        execFileSync(cmd, ['mcp', '--stdio'], {
-          encoding: 'utf8',
-          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        }),
-        version + ' mcp --stdio',
+        execFileSync(cmd, ['mcp', '--stdio'], { encoding: 'utf8' }),
+        [version, 1, join(rt.source, 'dist', 'adapter.cjs'), ws.profile].join(' '),
       )
     }
     // Agents probe the command from sandboxes where Electron aborts: answer before launching it.
     assert.match(execFileSync(bin, ['--help'], { encoding: 'utf8' }), /^Usage: workmat/)
     assert.throws(() => execFileSync(bin, ['--version'], { stdio: 'pipe' }), { status: 2 })
-    assert.equal(execFileSync(bin, ['workmat://project/a'], { encoding: 'utf8' }), 'two workmat://project/a ')
+    assert.equal(
+      execFileSync(bin, ['workmat://project/a'], {
+        encoding: 'utf8',
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      }),
+      'two  workmat://project/a ',
+    )
     const saved = process.env.PATH
     try {
       await enableCommand(ws, rt)
@@ -93,6 +95,39 @@ test('launcher keeps the same executable path after a move and respects other co
   writeFileSync(bin, 'unrelated command')
   assert.throws(() => installLauncher(ws, rt), /another installation/)
   assert.equal(readFileSync(bin, 'utf8'), 'unrelated command')
+})
+test(
+  'the MCP command reports an error instead of crashing in a sandboxed shell',
+  { skip: process.platform !== 'darwin' },
+  (t) => {
+    const { ws, rt } = fixture(t)
+    const cmd = installLauncher(ws, { ...rt, executable: require('electron') })
+    const run = (rules, env) =>
+      spawnSync(
+        '/usr/bin/sandbox-exec',
+        ['-p', '(version 1)(allow default)' + rules, cmd, 'mcp', '--stdio'],
+        {
+          encoding: 'utf8',
+          timeout: 20000,
+          env: { ...process.env, ...env },
+        },
+      )
+    const rules = '(deny mach-lookup)(deny network*)'
+    const missing = run(rules, { WORKMAT_CONNECTION: '', WORKMAT_TOKEN: '' })
+    assert.deepEqual([missing.status, missing.signal], [1, null])
+    assert.match(missing.stderr, /Missing Workmat connection/)
+    // Without a running app the relay must fail to start one, not abort.
+    for (const extra of ['', '(deny file-write*)']) {
+      const result = run(rules + extra, { WORKMAT_TOKEN: 'a'.repeat(64) })
+      assert.deepEqual([result.status, result.signal], [1, null])
+      assert.match(result.stderr, /outside the sandbox/)
+    }
+  },
+)
+test('tool schemas have no item lists, which make Codex hide the tool', () => {
+  assert(!/"items":\[/.test(JSON.stringify(descriptions)))
+  const { region } = descriptions.find((d) => d.name === 'render').inputSchema.properties
+  assert.deepEqual(region, { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4 })
 })
 test('registration preserves comments, detects edits and refuses an existing server', (t) => {
   const { root } = fixture(t)

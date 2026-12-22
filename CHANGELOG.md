@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Codex can use every Workmat tool. It hid `scene_read`, `scene_apply`, `render`, `comment_write`, `preview_interact`, `view_set` and `project_export` because it could not read their schemas.
+- `workmat mcp --stdio` no longer crashes on macOS in an agent's sandboxed shell. It reports an error if the sandbox blocks Workmat.
+
 ## 0.1.5
 
 - Canvases with many frames load faster. Workmat renders frame previews in parallel and reuses a frame's page across tiles and zoom levels.
