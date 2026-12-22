@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The sidebar shows the 7 latest projects and design systems. Select **Load more** to see the rest. The open item always stays in the list.
 - Codex can use every Workmat tool. It hid `scene_read`, `scene_apply`, `render`, `comment_write`, `preview_interact`, `view_set` and `project_export` because it could not read their schemas.
 - `workmat mcp --stdio` no longer crashes on macOS in an agent's sandboxed shell. It reports an error if the sandbox blocks Workmat.
 

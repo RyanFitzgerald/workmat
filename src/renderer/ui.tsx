@@ -45,6 +45,31 @@ function Time({ updated }: { updated: number }) {
     </time>
   )
 }
+// Keeps the selected row in view when it falls outside the cap.
+function Capped<T>({
+  rows,
+  selected,
+  label,
+  children,
+}: {
+  rows: T[]
+  selected: (row: T) => boolean
+  label: string
+  children: (row: T) => ReactNode
+}) {
+  const [limit, setLimit] = useState(7)
+  const shown = rows.filter((row, i) => i < limit || selected(row))
+  return (
+    <>
+      {shown.map(children)}
+      {shown.length < rows.length && (
+        <button className="loadMore" aria-label={'Load more ' + label} onClick={() => setLimit(limit + 20)}>
+          Load more
+        </button>
+      )}
+    </>
+  )
+}
 function Sidebar({
   children,
   collapsed,
@@ -260,7 +285,6 @@ function Home() {
   const [settingsEntry, setSettingsEntry] = useState<SettingsEntry>()
   const [linkTarget, setLinkTarget] = useState<{ projectId: string; revision?: number; itemId?: string }>()
   const [systemLink, setSystemLink] = useState({ serial: 0, components: false })
-  const [limit, setLimit] = useState(80)
   const canvas = useRef<Controls>(null),
     field = useRef<HTMLInputElement>(null)
   const p = projects.find((p) => p.id === current) || projects[0]
@@ -522,45 +546,44 @@ function Home() {
             </div>
           )}
           <div id="projects">
-            {results.slice(0, limit).map((r) => (
-              <LibraryActions
-                key={r.id}
-                item={!system && active && key === r.id ? { ...r, revision: rev } : r}
-              >
-                <button
-                  className={'project ' + (!system && key === r.id ? 'active' : '')}
-                  aria-current={!system && key === r.id}
-                  title={[r.name, ...r.tags].join(' · ')}
-                  onClick={() => open(r.id)}
+            <Capped rows={results} selected={(r) => !system && key === r.id} label="projects">
+              {(r) => (
+                <LibraryActions
+                  key={r.id}
+                  item={!system && active && key === r.id ? { ...r, revision: rev } : r}
                 >
-                  <span>{r.name}</span>
-                  <Time updated={r.updated} />
-                </button>
-              </LibraryActions>
-            ))}
-            {results.length > limit && (
-              <button className="textLink" onClick={() => setLimit(limit + 100)}>
-                Show more projects
-              </button>
-            )}
+                  <button
+                    className={'project ' + (!system && key === r.id ? 'active' : '')}
+                    aria-current={!system && key === r.id}
+                    title={[r.name, ...r.tags].join(' · ')}
+                    onClick={() => open(r.id)}
+                  >
+                    <span>{r.name}</span>
+                    <Time updated={r.updated} />
+                  </button>
+                </LibraryActions>
+              )}
+            </Capped>
             {!results.length && (
               <div className="blank">{projects.length ? 'No matching projects.' : 'No projects yet.'}</div>
             )}
           </div>
           <div className="sectionHead systemsHead">Design systems</div>
           <div id="systems">
-            {matches.map((s) => (
-              <LibraryActions key={s.id} item={system?.id === s.id ? system : s}>
-                <button
-                  className={'systemRow ' + (system?.id === s.id ? 'active' : '')}
-                  title={s.name + ' v' + s.version}
-                  onClick={() => openSystem(s)}
-                >
-                  <span>{s.name}</span>
-                  <Time updated={s.updated} />
-                </button>
-              </LibraryActions>
-            ))}
+            <Capped rows={matches} selected={(s) => system?.id === s.id} label="design systems">
+              {(s) => (
+                <LibraryActions key={s.id} item={system?.id === s.id ? system : s}>
+                  <button
+                    className={'systemRow ' + (system?.id === s.id ? 'active' : '')}
+                    title={s.name + ' v' + s.version}
+                    onClick={() => openSystem(s)}
+                  >
+                    <span>{s.name}</span>
+                    <Time updated={s.updated} />
+                  </button>
+                </LibraryActions>
+              )}
+            </Capped>
             {!matches.length && (
               <div className="blank">
                 {latest.length ? 'No matching design systems.' : 'No design systems yet.'}

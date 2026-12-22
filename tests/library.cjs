@@ -221,6 +221,50 @@ const { setup } = require('./harness.cjs')
     await page.waitForSelector('#systemView')
     await agent('system_publish', { systemId: 'roam', action: 'archive', requestId: 'archive-roam' })
     await page.waitForSelector('.welcome')
+    await resize(1210, 824)
+    if (await page.locator('#shell.collapsed').count()) await page.locator('.reveal').click()
+    // The first project stays open, so it shows below the cap once newer ones pass it.
+    for (let i = 1; i <= 13; i++) {
+      await agent('project_manage', { action: 'create', name: 'Growing ' + i })
+      if (i === 1) await page.waitForSelector('.project.active')
+    }
+    const base = await agent('system_read', { systemId: 'workmat' })
+    for (let i = 1; i <= 7; i++) {
+      const systemId = 'growing-' + i
+      const draft = await agent('system_apply', {
+        baseDraft: 0,
+        requestId: 'draft-' + i,
+        manifest: {
+          format: 'workmat-system/1',
+          id: systemId,
+          name: 'Growing ' + i,
+          version: '1.0.0',
+          readme: 'README.md',
+          tokens: 'tokens.json',
+          css: 'tokens.css',
+          fonts: [],
+          assets: [],
+          components: null,
+        },
+        tokens: base.tokens,
+        readme: '# Growing',
+      })
+      await agent('system_publish', { systemId, baseDraft: draft.draft, requestId: 'publish-' + i })
+    }
+    const rows = async (selector, count) => {
+      await page.waitForFunction(([s, n]) => document.querySelectorAll(s).length === n, [selector, count])
+    }
+    await rows('.project', 8)
+    await rows('.systemRow', 7)
+    assert.equal(await page.locator('.loadMore').count(), 2)
+    assert.match(await page.locator('.project.active').textContent(), /^Growing 1\D/)
+    await shot('sidebar-capped')
+    await button('Load more projects').click()
+    await rows('.project', 13)
+    await button('Load more design systems').click()
+    await rows('.systemRow', 9)
+    assert.equal(await page.locator('.loadMore').count(), 0)
+    await shot('sidebar-expanded')
     console.log(
       'Library menus, export targets, cancel, Trash, restoration, pinned systems and MCP updates passed',
     )

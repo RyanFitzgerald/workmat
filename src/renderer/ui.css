@@ -268,6 +268,16 @@ kbd {
   gap: 10px;
   font-size: 14px;
 }
+.loadMore {
+  height: 30px;
+  padding: 0 11px;
+  justify-content: flex-start;
+  color: var(--muted);
+  font-size: 13px;
+}
+.loadMore:hover {
+  color: var(--fg);
+}
 :is(.project, .systemRow) span {
   white-space: nowrap;
   text-overflow: ellipsis;
