@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+- Canvases can show video. Play, scrub, or step through it with the arrow keys. Agents add H.264 MP4 or MOV files and WebM files up to 64 MiB.
+- Comments on a video belong to a frame. Press **C** to pause, then click or drag over an area. Select the comment later to return to that frame. Agents get the time and an image of the frame.
+- Agents can copy videos, images and fonts into the local inbox and pass `file` to `asset_put` instead of base64.
+
 ## 0.1.7
 
 - Agents can connect on Windows. The `workmat` command no longer passes MCP messages through Electron, which cannot read them there. Open Workmat once after you update to refresh the command.
