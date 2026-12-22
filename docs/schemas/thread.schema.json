@@ -165,6 +165,11 @@
       "minItems": 2,
       "maxItems": 2
     },
+    "time": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 360000
+    },
     "elementId": {
       "type": "string",
       "minLength": 1,

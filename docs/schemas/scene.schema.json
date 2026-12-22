@@ -239,6 +239,7 @@
             "enum": [
               "html",
               "image",
+              "video",
               "text",
               "group"
             ]

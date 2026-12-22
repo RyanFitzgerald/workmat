@@ -194,7 +194,7 @@
     },
     {
       "name": "scene_apply",
-      "description": "Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. For local files, copy UTF-8 HTML into workmat_info.htmlInbox and pass htmlFile (filename only) instead of html on create or update. Use CSS var(--token) in linked frames. Layout sets slide order. Omit background and grid unless requested for presentation. Reference assets as wm-asset:ID, brand files as wm-system:FILE.",
+      "description": "Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. For local files, copy UTF-8 HTML into workmat_info.htmlInbox and pass htmlFile (filename only) instead of html on create or update. Use CSS var(--token) in linked frames. Layout sets slide order. Omit background and grid unless requested for presentation. Reference assets as wm-asset:ID, brand files as wm-system:FILE. For kind image or video set assetId.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -379,6 +379,7 @@
                       "enum": [
                         "html",
                         "image",
+                        "video",
                         "text",
                         "group"
                       ]
@@ -660,7 +661,7 @@
     },
     {
       "name": "asset_put",
-      "description": "Upload base64 data. Supply projectId for a canvas or systemId for a system draft. For chunks send uploadId, byte offset and final flag. Returns content-addressed assetId.",
+      "description": "Upload an asset. For video and other large local files, copy the file into workmat_info.htmlInbox and pass file (filename only) instead of base64. Video must be H.264 MP4/MOV or WebM. Supply projectId for a canvas or systemId for a system draft. For base64 chunks send uploadId, byte offset and final flag. Returns content-addressed assetId.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -682,6 +683,10 @@
             "type": "string",
             "maxLength": 90000000
           },
+          "file": {
+            "type": "string",
+            "pattern": "^[\\w][\\w .-]{0,119}$"
+          },
           "uploadId": {
             "type": "string",
             "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
@@ -696,8 +701,7 @@
           }
         },
         "required": [
-          "name",
-          "base64"
+          "name"
         ],
         "additionalProperties": false
       }
@@ -878,7 +882,7 @@
     },
     {
       "name": "comment_write",
-      "description": "Add a point [x,y,0,0] or area [x,y,w,h] in world coordinates. Reply, resolve, reopen or reattach with commentId.",
+      "description": "Add a point [x,y,0,0] or area [x,y,w,h] in world coordinates. On a video, time selects the frame in seconds. Reply, resolve, reopen or reattach with commentId.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -922,6 +926,11 @@
             "minItems": 2,
             "maxItems": 2
           },
+          "time": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 360000
+          },
           "elementId": {
             "type": "string",
             "minLength": 1,
@@ -946,7 +955,7 @@
     },
     {
       "name": "comment_context",
-      "description": "Read the original and current location, revision, changed state, nearby items and crops.",
+      "description": "Read the original and current location, revision, changed state, nearby items and crops. On a video, thread.time is the frame in seconds and the current image is that whole frame.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1269,7 +1278,7 @@
     },
     {
       "name": "render",
-      "description": "Capture a frame, region or canvas as PNG. Set async:true for a job ID. Use reset:true to discard interaction state.",
+      "description": "Capture a frame, region or canvas as PNG. For a video itemId, time selects the frame in seconds. Set async:true for a job ID. Use reset:true to discard interaction state.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1299,6 +1308,11 @@
             "type": "number",
             "minimum": 0.01,
             "maximum": 4
+          },
+          "time": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 360000
           },
           "async": {
             "type": "boolean"

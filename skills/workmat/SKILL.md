@@ -1,6 +1,6 @@
 ---
 name: workmat
-description: Build or revise local Workmat canvases through MCP. Use for Workmat design systems, HTML frames, images, text, slide sequences, and coordinate-based review comments.
+description: Build or revise local Workmat canvases through MCP. Use for Workmat design systems, HTML frames, images, videos, text, slide sequences, and coordinate-based review comments.
 ---
 
 # Workmat
@@ -38,6 +38,7 @@ Use the connected server's tool definitions. If the server is absent, say what y
 - Use CSS pixels. Set the top left corner, width, height and stacking order explicitly. Use the requested viewport size. Zoom does not change it.
 - Put each layout or slide in its own HTML frame. Keep related frames in one group. Set slide order separately from canvas position. Leave the layout background and grid unset unless requested. Set page backgrounds inside the frames.
 - Use image items for source photos and text items for notes that must stay searchable. Register reusable files once. Reference their asset IDs in the project.
+- Use video items for H.264 MP4, MOV or WebM files. Copy the file into `htmlInbox` and call `asset_put` with `file` set to the filename. Set `rect` to the aspect ratio of the video.
 - Give important HTML elements stable `data-wm-id` attributes. Use local fonts and assets. Keep the first view readable with scripts disabled.
 - For large pages, copy UTF-8 HTML files into the temporary `htmlInbox` from `workmat_info` if you have access to that folder. Use `htmlFile` with the filename only in each create or update operation. Keep the originals. If you cannot write to this folder, use inline `html`.
 - Send related edits in one `scene_apply` call. Include the base revision, a short change summary and a unique request ID. Retry an uncertain request with the same ID and identical arguments. On a conflict, read the diff before you submit a new change.
@@ -45,7 +46,7 @@ Use the connected server's tool definitions. If the server is absent, say what y
 ## Check the result
 
 - Request an overview and a 1× render of each changed area. Check text wrapping, contrast, cropping, overflow and missing assets. If the client cannot display images, use the measured bounds and state that limit.
-- For feedback, read the thread and the original crop. Match the item ID, revision and local bounds to the current design. If the target changed, inspect it before you edit.
+- For feedback, read the thread and the original crop. Match the item ID, revision and local bounds to the current design. If the target changed, inspect it before you edit. A comment on a video has a `time` in seconds. `comment_context` shows that frame. Use `render` with `itemId` and `time` to see the frames around it.
 - Use `inspect` to check a frame, then `preview_interact` to hover or click by `elementId`. Check the mobile and desktop variants independently.
 - Use `workmat_link` for a local link to the result. Supply `projectId` and optionally `itemId` or `revision`. For a design system, supply `systemId` and `version`. Put `web` in your reply when it is present, otherwise `url`. Write it as a bare URL on its own line, not in code formatting. A link requires the same local library. When the user gives you a `workmat://project/ID` link, ID is the `projectId`; a `/frame/ID` segment is the `itemId`.
 - Answer with the change, revision and evidence. Resolve a thread only after you verify the requested result. Leave ambiguous or incomplete changes open.

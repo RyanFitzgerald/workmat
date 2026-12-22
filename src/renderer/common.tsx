@@ -31,6 +31,10 @@ export async function all(tool: Tool, args: any = {}) {
   } while (cursor)
   return { ...result, items }
 }
+export function clock(seconds: number) {
+  const n = Math.floor(seconds * 100 + 1e-6)
+  return Math.floor(n / 6000) + ':' + ((n % 6000) / 100).toFixed(2).padStart(5, '0')
+}
 export function tell(message: string) {
   window.dispatchEvent(new CustomEvent('notice', { detail: message }))
 }

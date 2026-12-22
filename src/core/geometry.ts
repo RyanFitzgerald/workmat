@@ -12,8 +12,9 @@ export function intersect(a: Rect, b: Rect): Rect {
 }
 export const overlaps = ([x, y, w, h]: Rect, [l, t, r, b]: Rect) =>
   x <= l + r && x + w >= l && y <= t + b && y + h >= t
+// Allow for rounding when an area was clipped to the item's own edge.
 export const contains = ([x, y, w, h]: Rect, [l, t, r, b]: Rect) =>
-  l >= x && t >= y && l + r <= x + w && t + b <= y + h
+  l >= x && t >= y && l + r <= x + w + 1e-6 && t + b <= y + h + 1e-6
 export function bounds(list: Rect[]): Rect {
   if (!list.length) return [0, 0, 800, 600]
   const x = Math.min(...list.map((r) => r[0])),
@@ -52,6 +53,22 @@ export function anchor(t: Thread, items: Placed[]): Rect {
   const [x, y, w, h] = i.world,
     [a, b, c, d] = t.normalized
   return [x + a * w, y + b * h, c * w, d * h]
+}
+export function mediaStyle(i: Item, w: number, h: number) {
+  const [x, y] = i.focal || [0.5, 0.5]
+  if (!i.crop)
+    return {
+      width: '100%',
+      height: '100%',
+      objectFit: i.fit || 'contain',
+      objectPosition: `${x * 100}% ${y * 100}%`,
+    } as const
+  const [l, t, cw, ch] = i.crop
+  return {
+    position: 'absolute',
+    transformOrigin: '0 0',
+    transform: `scale(${w / cw},${h / ch}) translate(${-l}px,${-t}px)`,
+  } as const
 }
 export function itemStyle(i: Item) {
   const s = i.style

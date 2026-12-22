@@ -548,7 +548,7 @@ test('local HTML is scoped, bounded, atomic and copied into the revision', (t) =
     requestId: 'local',
     operations: [{ op: 'create', id: 'home', kind: 'html', rect: [0, 0, 200, 200], htmlFile: 'frame.html' }],
   }
-  assert.throws(() => call('scene_apply', args, { ...owner, id: 'another' }), /regular HTML/)
+  assert.throws(() => call('scene_apply', args, { ...owner, id: 'another' }), /regular file/)
   const invalid = (op) =>
     assert.throws(() =>
       call('scene_apply', { ...args, operations: [...args.operations, { op: 'update', id: 'home', ...op }] }),
@@ -585,6 +585,50 @@ test('local HTML is scoped, bounded, atomic and copied into the revision', (t) =
   assert.equal(read(2).html, html)
   assert.equal(read(3).html, 'Updated')
   assert(!('htmlFile' in read(3)))
+})
+
+test('video assets, inbox upload and comments on a frame', (t) => {
+  const { writeFileSync } = require('node:fs')
+  const { create, call, db, service } = sandbox(t)
+  t.after(() => service.inboxes.clear())
+  const projectId = create()
+  const clip = readFileSync(join(__dirname, 'clip.mp4'))
+  writeFileSync(join(call('workmat_info').htmlInbox, 'My clip.mp4'), clip)
+  const put = (args) => call('asset_put', { projectId, name: 'Clip', ...args })
+  for (const args of [{}, { file: 'My clip.mp4', base64: 'AAAA' }, { file: '../My clip.mp4' }])
+    assert.throws(() => put(args))
+  // A library from an older version recorded an unknown type for the same bytes.
+  put({ file: 'My clip.mp4' })
+  db.run("UPDATE assets SET mime='application/octet-stream'")
+  const { assetId, mime } = put({ file: 'My clip.mp4' })
+  assert.equal(mime, 'video/mp4')
+  assert.equal(call('asset_read', { projectId, assetId }).mime, 'video/mp4')
+  const webm = Buffer.from('1a45dfa39f4286810142f7810142f2810442f381084282847765626d', 'hex')
+  assert.equal(put({ base64: webm.toString('base64') }).mime, 'video/webm')
+  const text = put({ base64: Buffer.from('notes').toString('base64') }).assetId
+  const add = (id, args) =>
+    call('scene_apply', {
+      projectId,
+      requestId: id,
+      baseRevision: call('scene_read', { projectId }).revision,
+      operations: [{ op: 'create', id, ...args }],
+    })
+  assert.throws(() => add('bad', { kind: 'video', assetId: text, rect: [0, 0, 9, 9] }), /Missing video/)
+  assert.throws(() => add('bad', { kind: 'image', assetId, rect: [0, 0, 9, 9] }), /Missing image/)
+  add('clip', { kind: 'video', assetId, rect: [0, 0, 640, 360] })
+  add('page', { kind: 'html', html: '<p>Hi</p>', rect: [700, 0, 100, 100] })
+  const comment = (args) => call('comment_write', { projectId, action: 'add', body: 'Trim', ...args })
+  const c = comment({ area: [64, 36, 64, 36], time: 1.5 })
+  assert.equal(c.itemId, 'clip')
+  assert.equal(c.time, 1.5)
+  assert.deepEqual(c.normalized, [0.1, 0.1, 0.1, 0.1])
+  assert.equal(comment({ area: [1, 1, 0, 0] }).time, 0)
+  assert.throws(() => comment({ area: [710, 10, 0, 0], time: 1 }), /inside a video/)
+  assert.throws(() => comment({ area: [1, 1, 0, 0], time: -1 }))
+  const { base64 } = call('project_export', { projectId, comments: true })
+  const copy = call('project_import', { base64 }).id
+  assert.equal(call('comment_list', { projectId: copy }).items[0].time, 1.5)
+  assert.equal(call('scene_read', { projectId: copy }).items[0].kind, 'video')
 })
 
 test('desktop links check grants, revision, visibility and route syntax', (t) => {

@@ -11,8 +11,8 @@ import {
 } from 'react'
 import RBush from 'rbush'
 import type { Rect, Thread, Scene } from '../core/contract'
-import { bounds, anchor, intersect, itemStyle, type Placed } from '../core/geometry'
-import { Btn, Icon, local, Modal, Popup, tell, uid, type Selection } from './common'
+import { bounds, anchor, contains, intersect, itemStyle, mediaStyle, type Placed } from '../core/geometry'
+import { Btn, clock, Icon, local, Modal, Popup, tell, uid, type Selection } from './common'
 type Camera = { x: number; y: number; z: number }
 type Tool = 'pan' | 'cursor' | 'comment'
 const clamp = (x: number, l: number, h: number) => Math.max(l, Math.min(h, x))
@@ -96,26 +96,20 @@ const Tile = memo(function Tile({
     <p className="blank">{error}</p>
   ) : null
 })
-type FrameProps = {
-  i: Placed
-  selection: Selection
-  live: boolean
-  move: () => void
-  region: Rect
-  zoom: number
-  scroll?: number[]
-  generation: number
-}
-function Frame({ i, selection, live, move, region, zoom, scroll, generation }: FrameProps) {
+// Serves the item's document while it is on. A new version replaces it.
+function useLive(
+  on: boolean,
+  selection: Selection,
+  itemId: string,
+  version: string | number,
+  generation: number,
+) {
   const [url, set] = useState<string>()
-  const [x, y, w, h] = i.world,
-    [vw, vh] = i.viewport || [Math.ceil(w), Math.ceil(h)]
-  const [ready, loaded] = useState(false)
   useEffect(() => {
-    if (!live) return
+    if (!on) return
     let alive = true,
       src = ''
-    local('live', { ...selection, itemId: i.id }).then((v) => {
+    local('live', { ...selection, itemId }).then((v) => {
       src = v.url
       if (!alive) {
         void local('drop', { url: src })
@@ -126,11 +120,120 @@ function Frame({ i, selection, live, move, region, zoom, scroll, generation }: F
     })
     return () => {
       alive = false
-      loaded(false)
       set(undefined)
       if (src) void local('drop', { url: src })
     }
-  }, [live, selection.projectId, selection.revision, generation])
+  }, [on, selection.projectId, version, generation])
+  return url
+}
+type Clip = { time: number; duration: number; paused: boolean }
+type VideoProps = {
+  i: Placed
+  selection: Selection
+  generation: number
+  start: number
+  report: (id: string, clip: Clip) => void
+}
+function Video({ i, selection, generation, start, report }: VideoProps) {
+  const url = useLive(true, selection, i.id, i.assetId!, generation)
+  const el = useRef<HTMLVideoElement>(null)
+  const [failed, fail] = useState(false)
+  // Before the video loads, this sets the first frame it shows.
+  useLayoutEffect(() => {
+    fail(false)
+    if (el.current && start) el.current.currentTime = start
+  }, [url])
+  const update = () => {
+    const v = el.current
+    if (v) report(i.id, { time: v.currentTime, duration: v.duration || 0, paused: v.paused })
+  }
+  if (failed) return <p className="blank">Workmat cannot play this video. Use H.264 MP4 or WebM.</p>
+  return url ? (
+    <video
+      ref={el}
+      src={url + i.assetId}
+      preload="auto"
+      aria-label={i.alt || i.name || i.id}
+      style={mediaStyle(i, i.world[2], i.world[3])}
+      onError={() => fail(true)}
+      onLoadedMetadata={update}
+      onTimeUpdate={update}
+      onSeeked={update}
+      onPlay={update}
+      onPause={() => {
+        // Show the exact frame for this time, so a comment and its later renders match.
+        const v = el.current
+        if (v && !v.ended) v.currentTime = v.currentTime
+        update()
+      }}
+    />
+  ) : null
+}
+function Transport({ i, clip, video }: { i: Placed; clip: Clip; video: () => HTMLVideoElement | null }) {
+  const [x, y, w, h] = i.masked || i.world
+  const toggle = () => {
+    const v = video()
+    if (v?.paused) void v.play()
+    else v?.pause()
+  }
+  // Some recordings have no stored length. They play, but cannot scrub ahead.
+  const end = Number.isFinite(clip.duration) ? clip.duration : clip.time
+  return (
+    <div
+      className="transport"
+      style={{ left: x, top: y + h, width: `calc(${w}px / var(--inverse))` }}
+      onKeyDown={(e) => {
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
+        if (!step && e.key !== ' ') return
+        e.preventDefault()
+        e.stopPropagation()
+        const v = video()
+        if (!step) toggle()
+        else if (v) {
+          v.pause()
+          // ponytail: fixed 1/30 s step. Browsers do not expose the frame rate.
+          v.currentTime = Math.max(0, Math.min(end, v.currentTime + step / 30))
+        }
+      }}
+    >
+      <Btn name={clip.paused ? 'play' : 'pause'} label={clip.paused ? 'Play' : 'Pause'} onClick={toggle} />
+      <input
+        type="range"
+        aria-label={'Position in ' + (i.name || i.id)}
+        aria-valuetext={clock(clip.time)}
+        min={0}
+        max={end}
+        step="any"
+        value={clip.time}
+        onChange={(e) => {
+          const v = video()
+          if (v) v.currentTime = Number(e.target.value)
+        }}
+      />
+      <span>
+        {clock(clip.time)} / {clock(end)}
+      </span>
+    </div>
+  )
+}
+type FrameProps = {
+  i: Placed
+  selection: Selection
+  live: boolean
+  move: () => void
+  region: Rect
+  zoom: number
+  scroll?: number[]
+  generation: number
+  start: number
+  report: VideoProps['report']
+}
+function Frame({ i, selection, live, move, region, zoom, scroll, generation, start, report }: FrameProps) {
+  const [x, y, w, h] = i.world,
+    [vw, vh] = i.viewport || [Math.ceil(w), Math.ceil(h)]
+  const [ready, loaded] = useState(false)
+  const url = useLive(live, selection, i.id, selection.revision, generation)
+  useEffect(() => () => loaded(false), [url])
   const directText = i.kind === 'text' && !i.style?.fontAsset
   const tiles = []
   const ratio = Math.max(w / vw, h / vh) * zoom * devicePixelRatio
@@ -142,7 +245,7 @@ function Frame({ i, selection, live, move, region, zoom, scroll, generation }: F
   const mask = i.masked
     ? 'inset(' + (cy - y) + 'px ' + (x + w - cx - cw2) + 'px ' + (y + h - cy - ch2) + 'px ' + (cx - x) + 'px)'
     : undefined
-  if (!directText && (!live || !ready))
+  if (!directText && i.kind !== 'video' && (!live || !ready))
     for (
       let a = Math.max(0, Math.floor(((l - x) * vw) / w / tw) * tw);
       a < Math.min(vw, ((l + cw - x) * vw) / w);
@@ -182,7 +285,9 @@ function Frame({ i, selection, live, move, region, zoom, scroll, generation }: F
       style={{ left: x, top: y, width: w, height: h, clipPath: mask }}
       onPointerEnter={move}
     >
-      {directText ? (
+      {i.kind === 'video' ? (
+        <Video {...{ i, selection, generation, start, report }} />
+      ) : directText ? (
         <div
           style={{
             ...itemStyle(i),
@@ -239,7 +344,7 @@ type Props = {
   generation: number
   hidden: boolean
 }
-type Draft = { area: Rect; scroll?: number[]; x: number; y: number; requestId: string }
+type Draft = { area: Rect; scroll?: number[]; time?: number; x: number; y: number; requestId: string }
 export const Canvas = forwardRef<Controls, Props>(function Canvas(
   { selection, items, scene, comments, focus, choose, slide, present, generation, hidden },
   ref,
@@ -259,6 +364,11 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
   const [draft, compose] = useState<Draft>(),
     [selectionBox, mark] = useState<Rect>()
   const scrolls = useRef(new Map<string, number[]>())
+  const [clips, setClips] = useState<Record<string, Clip>>({})
+  const report = (id: string, clip: Clip) => setClips((prev) => ({ ...prev, [id]: clip }))
+  const video = (id: string) =>
+    shell.current?.querySelector<HTMLVideoElement>(`[data-frame="${id}"] video`) || null
+  const pause = () => shell.current?.querySelectorAll('video').forEach((v) => v.pause())
   const start = useRef<{ x: number; y: number; c: Camera; id: number } | undefined>(undefined)
   const [frozen, freeze] = useState<{
     src: string
@@ -291,6 +401,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
     const r = [...anchor(thread, items)] as Rect
     const i = items.find((v) => v.id === thread.itemId)
     if (!i) return r
+    if (i.kind === 'video' && Math.abs((thread.time || 0) - (clips[i.id]?.time || 0)) > 0.25) return null
     const scroll = scrolls.current.get(i.id) || [0, 0]
     const [vw, vh] = i.viewport || i.world.slice(2)
     r[0] += (((thread.scroll?.[0] || 0) - scroll[0]) * i.world[2]) / vw
@@ -364,6 +475,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
     queue()
   }
   const change = (next: Tool) => {
+    if (next === 'comment') pause()
     if (next === 'comment' && mode === 'cursor' && live) {
       const b = shell.current!.getBoundingClientRect()
       const frame = shell.current!.querySelector('iframe')?.getBoundingClientRect()
@@ -392,6 +504,14 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
     show: (t) => {
       const target = items.find((i) => i.id === t.itemId)
       if (target) scrolls.current.set(target.id, t.scroll || [0, 0])
+      if (target?.kind === 'video') {
+        const time = t.time || 0,
+          v = video(target.id)
+        // An offscreen video starts here when it returns to the canvas.
+        report(target.id, { time, duration: v?.duration || 0, paused: true })
+        v?.pause()
+        if (v) v.currentTime = time
+      }
       center(target?.world || anchor(t, items))
     },
   }))
@@ -439,7 +559,8 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
         (e.key === ' ' &&
           e.target instanceof HTMLButtonElement &&
           !!e.target.closest('.library-row, .header-actions')) ||
-        (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]')) ||
+        (e.target instanceof HTMLElement &&
+          e.target.closest('input:not([type=range]),textarea,select,[contenteditable]')) ||
         e.metaKey ||
         e.ctrlKey
       )
@@ -520,7 +641,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
   }
   const down = (e: Pointer) => {
     if (
-      (e.target as HTMLElement).closest('button,.toolbar,#message') ||
+      (e.target as HTMLElement).closest('button,.toolbar,.transport,#message') ||
       e.button !== 0 ||
       presenting ||
       draft
@@ -531,25 +652,25 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
       activate(frame.dataset.frame)
       return
     }
+    if (tool === 'comment') pause()
     start.current = { x: e.clientX, y: e.clientY, c: { ...camera.current }, id: e.pointerId }
     shell.current!.setPointerCapture(e.pointerId)
   }
   const up = async (e: Pointer) => {
-    const r = drag(e)
+    let r = drag(e)
     start.current = undefined
     if (r) {
       const current = camera.current,
         b = shell.current!.getBoundingClientRect()
-      const item = boards
-        .slice()
-        .reverse()
-        .find(
-          (i) =>
-            r[0] >= i.world[0] &&
-            r[0] < i.world[0] + i.world[2] &&
-            r[1] >= i.world[1] &&
-            r[1] < i.world[1] + i.world[3],
-        )
+      const top = (area: Rect) =>
+        boards
+          .slice()
+          .reverse()
+          .find((i) => contains(i.masked || i.world, area))
+      // A drag past the edge of a video still belongs to its current frame, even with another item behind it.
+      const corner = top([r[0], r[1], 0, 0])
+      const item = corner?.kind === 'video' ? corner : top(r) || corner
+      if (item?.kind === 'video') mark((r = intersect(r, item.masked || item.world)))
       const capture = intersect(
         [b.x, b.y, b.width, b.height],
         [
@@ -569,6 +690,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
         x: e.clientX + 10,
         y: Math.max(8, Math.min(innerHeight - 210, e.clientY)),
         scroll: item ? (scrolls.current.get(item.id) as [number, number]) : undefined,
+        time: item?.kind === 'video' ? video(item.id)?.currentTime || 0 : undefined,
         requestId,
       })
     }
@@ -582,6 +704,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
         action: 'add',
         area: draft.area,
         scroll: draft.scroll,
+        time: draft.time,
         body,
       },
     })
@@ -611,7 +734,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
         mark(undefined)
       }}
       onDoubleClick={(e) => {
-        if (tool !== 'pan' || (e.target as HTMLElement).closest('button')) return
+        if (tool !== 'pan' || (e.target as HTMLElement).closest('button,.transport')) return
         const b = shell.current!.getBoundingClientRect(),
           { x, y, z } = camera.current
         const i = catalog.search(box([(e.clientX - b.x - x) / z, (e.clientY - b.y - y) / z, 0, 0])).at(-1)
@@ -629,6 +752,8 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
             zoom={view.z}
             live={mode === 'cursor' && live === i.id}
             selection={selection}
+            start={clips[i.id]?.time || 0}
+            report={report}
             move={() => {
               if (tool === 'cursor' && i.kind === 'html' && document.activeElement?.tagName !== 'IFRAME')
                 activate(i.id)
@@ -658,7 +783,17 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
                 style={{ left: x, top: y, maxWidth }}
                 onClick={() => center(i.world)}
               >
-                <Icon name={i.kind === 'image' ? 'image' : i.world[2] < 500 ? 'device-mobile' : 'desktop'} />
+                <Icon
+                  name={
+                    i.kind === 'image'
+                      ? 'image'
+                      : i.kind === 'video'
+                        ? 'play'
+                        : i.world[2] < 500
+                          ? 'device-mobile'
+                          : 'desktop'
+                  }
+                />
                 <span>{i.name || i.id}</span>
                 <small>{(i.viewport || i.world.slice(2)).join(' × ')}</small>
               </button>
@@ -684,6 +819,15 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
               </div>
             )
           })}
+        {!presenting &&
+          boards.map(
+            (i) =>
+              i.kind === 'video' &&
+              clips[i.id]?.duration > 0 &&
+              (i.masked || i.world)[2] * view.z > 220 && (
+                <Transport key={i.id} i={i} clip={clips[i.id]} video={() => video(i.id)} />
+              ),
+          )}
         {selectionBox && (
           <div
             className="selection"
@@ -724,7 +868,10 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
               }}
             />
             <div className="row">
-              <span className="hint">{draft.area.map(Math.round).join(', ')} px</span>
+              <span className="hint">
+                {draft.area.map(Math.round).join(', ')} px
+                {draft.time === undefined ? '' : ' · ' + clock(draft.time)}
+              </span>
               <button className="primary">Comment</button>
             </div>
           </form>

@@ -13,6 +13,7 @@ export const point = z.tuple([n, n])
 export const rect = z.tuple([n, n, dim, dim])
 export const area = z.tuple([n, n, dim.or(z.literal(0)), dim.or(z.literal(0))])
 const rev = z.number().int().positive()
+const time = z.number().min(0).max(360000)
 const tags = z.array(z.string().trim().min(1).max(50)).max(64)
 const color = z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/)
 const fields = {
@@ -46,7 +47,7 @@ const fields = {
   focal: z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)]).optional(),
   alt: z.string().max(1000).optional(),
 }
-const kind = z.enum(['html', 'image', 'text', 'group'])
+const kind = z.enum(['html', 'image', 'video', 'text', 'group'])
 const create = { ...fields, kind, rect, id }
 export const item = z.strictObject(create)
 export const pin = z.strictObject({ id, version: name, digest })
@@ -60,6 +61,10 @@ export type Scene = z.infer<typeof scene>
 export type Item = z.infer<typeof item>
 export type Rect = z.infer<typeof rect>
 export type Ref = z.infer<typeof pin>
+const inboxFile = z
+  .string()
+  .regex(/^[\w][\w .-]{0,119}$/)
+  .optional()
 const htmlFile = z
   .string()
   .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}\.html?$/i)
@@ -79,6 +84,7 @@ export const thread = z.strictObject({
   local: area.optional(),
   normalized: area.optional(),
   scroll: point.optional(),
+  time: time.optional(),
   elementId: name.optional(),
   source: digest.optional(),
   crop: digest.optional(),
@@ -157,16 +163,17 @@ export const tools = defs({
     },
   ],
   scene_apply: [
-    'Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. For local files, copy UTF-8 HTML into workmat_info.htmlInbox and pass htmlFile (filename only) instead of html on create or update. Use CSS var(--token) in linked frames. Layout sets slide order. Omit background and grid unless requested for presentation. Reference assets as wm-asset:ID, brand files as wm-system:FILE.',
+    'Commit an atomic edit batch. Use stable IDs. Update rect, z, parent, or content. Patch HTML by unique literal. For local files, copy UTF-8 HTML into workmat_info.htmlInbox and pass htmlFile (filename only) instead of html on create or update. Use CSS var(--token) in linked frames. Layout sets slide order. Omit background and grid unless requested for presentation. Reference assets as wm-asset:ID, brand files as wm-system:FILE. For kind image or video set assetId.',
     { ...edit, operations: z.array(op).min(1).max(2000) },
   ],
   asset_put: [
-    'Upload base64 data. Supply projectId for a canvas or systemId for a system draft. For chunks send uploadId, byte offset and final flag. Returns content-addressed assetId.',
+    'Upload an asset. For video and other large local files, copy the file into workmat_info.htmlInbox and pass file (filename only) instead of base64. Video must be H.264 MP4/MOV or WebM. Supply projectId for a canvas or systemId for a system draft. For base64 chunks send uploadId, byte offset and final flag. Returns content-addressed assetId.',
     {
       projectId: id.optional(),
       systemId: id.optional(),
       name,
-      base64: inline,
+      base64: inline.optional(),
+      file: inboxFile,
       uploadId: id.optional(),
       offset: z.number().int().nonnegative().optional(),
       final: z.boolean().optional(),
@@ -194,20 +201,21 @@ export const tools = defs({
     { ...read, ...page, itemId: id.optional(), done: z.boolean().optional() },
   ],
   comment_write: [
-    'Add a point [x,y,0,0] or area [x,y,w,h] in world coordinates. Reply, resolve, reopen or reattach with commentId.',
+    'Add a point [x,y,0,0] or area [x,y,w,h] in world coordinates. On a video, time selects the frame in seconds. Reply, resolve, reopen or reattach with commentId.',
     {
       ...read,
       action: z.enum(['add', 'reply', 'resolve', 'reopen', 'reattach']),
       commentId: id.optional(),
       area: area.optional(),
       scroll: point.optional(),
+      time: time.optional(),
       elementId: name.optional(),
       body: z.string().trim().min(1).max(12000).optional(),
       requestId: id.optional(),
     },
   ],
   comment_context: [
-    'Read the original and current location, revision, changed state, nearby items and crops.',
+    'Read the original and current location, revision, changed state, nearby items and crops. On a video, thread.time is the frame in seconds and the current image is that whole frame.',
     { ...project, commentId: id },
   ],
   system_guide: [
@@ -254,8 +262,8 @@ export const tools = defs({
   system_import: ['Validate a standalone design system ZIP. Supply base64.', { base64: inline }],
   system_export: ['Export a versioned ZIP as base64, including assets and licenses.', system],
   render: [
-    'Capture a frame, region or canvas as PNG. Set async:true for a job ID. Use reset:true to discard interaction state.',
-    { ...target, async: z.boolean().optional(), reset: z.boolean().optional() },
+    'Capture a frame, region or canvas as PNG. For a video itemId, time selects the frame in seconds. Set async:true for a job ID. Use reset:true to discard interaction state.',
+    { ...target, time: time.optional(), async: z.boolean().optional(), reset: z.boolean().optional() },
   ],
   inspect: [
     'Read computed styles, bounds, page overflow, blocked resources and stable DOM IDs for an HTML frame.',

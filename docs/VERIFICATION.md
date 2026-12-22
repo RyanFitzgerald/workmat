@@ -20,6 +20,7 @@ The [desktop workflow](../.github/workflows/desktop.yml) runs these checks on ma
 | `npm run test:protocol` | Protocol versions, stdio, HTTP, and tool discovery by permission |
 | `npm run test:connections` | Client setup, command launch, key rotation, and removal |
 | `npm run test:desktop` | Themes, interaction, comments, revision comparison, and slides |
+| `npm run test:video` | Playback, exact frames, frame comments, and unsupported files |
 | `npm run test:settings` | Agent access, backups, and library moves |
 | `npm run test:library` | Export, Trash, restoration, and version pins |
 | `npm run test:components` | All 16 starter controls, script approval, keyboard use, and properties |

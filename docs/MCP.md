@@ -129,6 +129,14 @@ With project read and write access, call `workmat_info` for the temporary `htmlI
 
 In one `scene_apply` batch, use one operation per page. For example, use `{"op":"update","id":"mobile","htmlFile":"mobile.html"}`. For a new HTML frame use `htmlFile` with `kind:"html"` and `rect`. Use a plain filename with letters, digits, hyphens, underscores or periods. Each UTF-8 file can contain up to 4 MB. Workmat saves the source in the revision. No file reference remains. Use a new request ID after editing a file. For agents without local file access, use inline `html`.
 
+### Video
+
+Copy an H.264 MP4 or MOV file, or a WebM file, into the `htmlInbox` folder. Call `asset_put` with `projectId`, `name` and `file`, using the filename only. Use the same call for images and fonts. The limit is 64 MiB for each file. Without local file access, send base64 chunks. Then create an item with `kind:"video"`, `assetId` and `rect`. The `fit`, `crop`, `focal` and `alt` fields work as they do for an image.
+
+A comment on a video has a `time` in seconds. `comment_context` returns the original crop and the whole current frame at that time. To capture another frame, call `render` with the video's `itemId` and `time`. To comment on a frame, pass `time` with `area` to `comment_write`. An export, a slide or a capture without `time` shows the first frame.
+
+### Editing rules
+
 The editor uses the local theme and dot grid. Set page backgrounds in HTML. Omit layout `background` and `grid` unless the user requests a presentation setting. The background also applies to canvas image exports.
 
 Use a stable item ID, a current base revision and one unique request ID per edit batch. A retry must use identical arguments. For `REVISION_CONFLICT` read the changed IDs, check the current source and issue a new request. A literal patch must match once. For a long list use the returned cursor. Restart on `STALE_CURSOR`.

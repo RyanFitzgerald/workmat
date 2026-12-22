@@ -118,6 +118,16 @@ export function unpack(zip: Buffer): Files {
 export function media(data: Buffer) {
   const magic = data.toString('ascii', 0, 4)
   if (magic === 'wOF2') return 'font/woff2'
+  // Workmat lists the container only. Chromium decides whether it can decode the codec.
+  if (/^ftyp(isom|iso\d|mp4\d|avc1|M4V|dash|MSNV|qt  )/.test(data.toString('latin1', 4, 12)))
+    return 'video/mp4'
+  if (
+    data.length > 4 &&
+    data.readUInt32BE(0) === 0x1a45dfa3 &&
+    data.includes('webm', 4) &&
+    data.indexOf('webm') < 64
+  )
+    return 'video/webm'
   if (/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(data.toString('utf8', 0, 2048))) return 'image/svg+xml'
   let meta
   try {

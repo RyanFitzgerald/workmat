@@ -408,3 +408,27 @@ dialog p {
     white-space: nowrap;
   }
 }
+
+.transport {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 3px 12px 3px 4px;
+  transform-origin: 0 0;
+  transform: scale(var(--inverse)) translateY(8px);
+  pointer-events: auto;
+  cursor: default;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: 11px DM;
+  white-space: nowrap;
+}
+.transport input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}

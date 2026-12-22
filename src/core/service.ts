@@ -189,6 +189,8 @@ export class Service {
                 htmlInbox: this.inboxes.folder(g.id),
                 htmlFiles:
                   'Copy UTF-8 .html files here. Use htmlFile with the filename only in scene_apply. Limit 4 MB each. Temporary copies are removed when Workmat quits.',
+                assetFiles:
+                  'Copy video, image or font files to the same folder. Use file with the filename only in asset_put. Limit 64 MiB each.',
               }
             : {}),
           coordinates: 'CSS pixels. Right and down are positive. Rectangles use x, y, width, height.',
@@ -451,7 +453,7 @@ export class Service {
       case 'revision_restore': {
         db.checkBase(key, a.baseRevision)
         const s = db.scene(key, tool === 'revision_restore' ? a.revision : undefined)
-        if (tool === 'scene_apply') apply(s, a.operations, (name) => this.inboxes.read(g.id, name))
+        if (tool === 'scene_apply') apply(s, a.operations, (name) => this.inboxes.html(g.id, name))
         return db.commit(
           key,
           s,
@@ -468,6 +470,11 @@ export class Service {
       case 'asset_put': {
         if (key) db.getProject(key)
         const scope = key || (a.systemId ? 'system:' + a.systemId : '')
+        check((a.file === undefined) !== (a.base64 === undefined), 'Supply base64 or file, not both')
+        if (a.file !== undefined) {
+          check(!a.uploadId, 'Send chunks as base64')
+          return db.addAsset(scope, a.name, this.inboxes.read(g.id, a.file, MAX))
+        }
         const part = bytes(a.base64),
           upload = g.id + ':' + scope + ':' + a.uploadId
         let data = part

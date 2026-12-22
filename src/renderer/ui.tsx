@@ -10,6 +10,7 @@ import {
   call,
   listen,
   local,
+  clock,
   elapsed,
   tell,
   Wordmark,
@@ -219,7 +220,8 @@ function Drawer({
             </div>
             <p>{t.body}</p>
             <button className="hint" onClick={() => choose(t)}>
-              {i?.name || t.itemId || 'Canvas'} · Revision {t.revision}
+              {i?.name || t.itemId || 'Canvas'}
+              {t.time === undefined ? '' : ' · ' + clock(t.time)} · Revision {t.revision}
             </button>
             {selected && (
               <>

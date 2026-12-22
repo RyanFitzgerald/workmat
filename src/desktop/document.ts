@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import { createReadStream, statSync } from 'node:fs'
+import { Readable } from 'node:stream'
 import { parse, serialize } from 'parse5'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,7 +8,7 @@ import type { Session } from 'electron'
 import { type Item, type Scene } from '../core/contract'
 import { isRecord } from '../core/components'
 import { check } from '../core/contract'
-import { itemStyle } from '../core/geometry'
+import { itemStyle, mediaStyle } from '../core/geometry'
 import { Store, refs } from '../core/store'
 import { media, hash } from '../core/files'
 import { starterFiles } from '../core/starter'
@@ -15,7 +17,7 @@ import type { System } from '../core/systems'
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
 const random = () => randomBytes(16).toString('hex')
 export const viewport = (i: Item) => i.viewport || [Math.ceil(i.rect[2]), Math.ceil(i.rect[3])]
-type Resource = { type: string; load: () => Buffer }
+type Resource = { type: string; load: () => Buffer; path?: string }
 export type DocumentData = {
   url: string
   html: string
@@ -23,6 +25,29 @@ export type DocumentData = {
   csp: string
   warnings: string[]
   key: string
+}
+const styleText = (style: object) =>
+  Object.entries(style)
+    .map(([k, v]) => k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ':' + v)
+    .join(';')
+// Seeking needs byte ranges. Stream them so a long video never loads whole.
+export function ranged(path: string, type: string, range: string | null, headers: Record<string, string>) {
+  const size = statSync(path).size
+  const [, a, b] = range?.match(/^bytes=(\d*)-(\d*)$/) || []
+  const start = a ? Number(a) : b ? Math.max(0, size - Number(b)) : 0
+  const end = a && b ? Math.min(Number(b), size - 1) : size - 1
+  const all = { ...headers, 'Content-Type': type, 'Accept-Ranges': 'bytes' }
+  if (start > end)
+    return new Response(null, { status: 416, headers: { ...all, 'Content-Range': 'bytes */' + size } })
+  const partial = !!(a || b)
+  return new Response(Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream, {
+    status: partial ? 206 : 200,
+    headers: {
+      ...all,
+      'Content-Length': String(end - start + 1),
+      ...(partial && { 'Content-Range': `bytes ${start}-${end}/${size}` }),
+    },
+  })
 }
 function clean(html: string, warnings: string[]) {
   const doc: any = parse(html)
@@ -159,6 +184,7 @@ export class Documents {
         return new Response(doc.html, { headers: { ...headers, 'Content-Type': 'text/html;charset=utf-8' } })
       const resource = doc.files.get(u.pathname.slice(1))
       if (!resource) return new Response(null, { status: 404 })
+      if (resource.path) return ranged(resource.path, resource.type, req.headers.get('range'), headers)
       return new Response(new Uint8Array(resource.load()), {
         headers: { ...headers, 'Content-Type': resource.type },
       })
@@ -222,6 +248,8 @@ export class Documents {
       const asset = db.asset(key, h)
       if (asset.mime.startsWith('image/') || asset.mime === 'font/woff2')
         files.set(h, { type: asset.mime, load: () => db.blobs.get(h) })
+      if (i.kind === 'video' && asset.mime.startsWith('video/'))
+        files.set(h, { type: asset.mime, load: () => db.blobs.get(h), path: db.blobs.file(h) })
     }
     let markup = i.html || ''
     const demo = exampleCode.trusted[hash(markup)]
@@ -246,19 +274,15 @@ export class Documents {
       markup = `<style>@font-face{font-family:${font};font-weight:100 900;src:url(/${file})}body{margin:0;font-family:${st.fontFamily.replace(/[^\w ,.-]/g, '')};font-size:${st.fontSize}px;line-height:${st.lineHeight};font-weight:${st.fontWeight};white-space:${st.whiteSpace};overflow-wrap:anywhere;letter-spacing:${st.letterSpacing}px;text-align:${st.textAlign};color:${st.color}}</style><body>${esc(i.text || '')}</body>`
     }
     if (i.kind === 'image') {
-      const [x, y] = i.focal || [0.5, 0.5]
-      let style = `width:100%;height:100%;object-fit:${i.fit || 'contain'};object-position:${x * 100}% ${y * 100}%`
-      if (i.crop) {
-        const [l, t, cw, ch] = i.crop
-        style = `position:absolute;transform-origin:0 0;transform:scale(${w / cw},${h / ch}) translate(${-l}px,${-t}px)`
-      }
-      markup = `<body style="margin:0;overflow:hidden"><img style="${style}" src="/${i.assetId}" alt="${esc(i.alt || '')}"></body>`
+      markup = `<body style="margin:0;overflow:hidden"><img style="${styleText(mediaStyle(i, w, h))}" src="/${i.assetId}" alt="${esc(i.alt || '')}"></body>`
     }
+    if (i.kind === 'video')
+      markup = `<body style="margin:0;overflow:hidden"><video muted preload="auto" style="${styleText(mediaStyle(i, w, h))}" src="/${i.assetId}"></video></body>`
     markup = clean(markup.replaceAll('wm-system:', '/').replaceAll('wm-asset:', '/'), warnings)
     const html = markup
       .replace(/<head(?:\s[^>]*)?>/i, (tag) => tag + head)
       .replace('</body>', () => scripts + '</body>')
-    const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' wmframe://${host}; img-src data: wmframe://${host}; font-src data: wmframe://${host}; frame-src 'none'; connect-src 'none'; object-src 'none'`
+    const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' wmframe://${host}; img-src data: wmframe://${host}; font-src data: wmframe://${host}; media-src ${i.kind === 'video' ? 'wmframe://' + host : "'none'"}; frame-src 'none'; connect-src 'none'; object-src 'none'`
     const doc = {
       url: 'wmframe://' + host + '/',
       html,

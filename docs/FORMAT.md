@@ -10,7 +10,7 @@ A `.workmat` file is a ZIP archive. The primary files are UTF-8. JSON entries us
 | `assets/SHA256` | Original project asset bytes. One copy per digest. |
 | `systems/DIGEST/` | Files of the pinned system. One directory per distinct version in the export. |
 | `history/N/` | Earlier `scene.json` and `pages/` entries, if selected. |
-| `review/threads.json` | Optional feedback tied to included revisions. A point has zero width and height. |
+| `review/threads.json` | Optional feedback tied to included revisions. A point has zero width and height. On a video, `time` is the frame in seconds. |
 | `review/SHA256.png` | An optional original capture. This can contain private content. |
 
 All file digests are lowercase SHA-256 hex. A system digest covers the UTF-8 JSON encoding of a map of filenames to digests. Sort filenames in ascending code unit order. Use no extra whitespace. Standalone `workmat-system/1` ZIPs include `checksums.json`, `system.json`, `README.md`, `tokens.json`, `tokens.css` and any declared files. See [the creation guide](../resources/systems/guide.json) and [Roam source files](../resources/systems/roam/). The server generates token CSS from the validated tokens and font definitions.
@@ -28,6 +28,7 @@ The [starter archive](../examples/starter-ui.zip) uses the same format. The ZIP 
 - A project has up to 10,000 items per scene. One edit has up to 2,000 operations. The scene limit is 16,000,000 bytes. A single HTML string can contain 4,000,000 UTF-16 code units.
 - The archive limit is 64 MiB compressed, 128 MiB expanded, 4,096 files and 2,000 revisions. The maximum expanded file size is 64 MiB. The reader supports stored and deflated entries. It rejects links, duplicate paths, traversal, encrypted content and nested ZIP files.
 - A capture has a limit of 16 million pixels and 16,384 px per side. Use a region or a lower scale for a long page. A PDF contains a raster image of each slide.
+- A video asset is an MP4, MOV or WebM file. The desktop app plays H.264, VP8, VP9 and AV1. Other codecs show an error. Workmat 0.1.7 and earlier cannot import a project with a video.
 - Imports get new local project IDs. Item IDs stay stable. Revision numbers start at 1 in the new copy. Thread references follow the new numbers. An existing system version must have the same digest. An archive cannot enable a component or give an agent access.
 - The desktop reader accepts `workmat/1`. Use the [version 1 fixtures](../examples/) to check compatibility.
 

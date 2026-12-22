@@ -267,6 +267,11 @@ export class Store {
       }
       if (i.kind === 'image')
         check(i.assetId && known.get(i.assetId)?.mime.startsWith('image/'), 'Missing image')
+      if (i.kind === 'video')
+        check(
+          i.assetId && known.get(i.assetId)?.mime.startsWith('video/'),
+          'Missing video. Upload an H.264 MP4 or a WebM file.',
+        )
       if (i.kind === 'text') check(i.text !== undefined, 'Missing text')
       if (i.style?.fontAsset) check(known.get(i.style.fontAsset)?.mime === 'font/woff2', 'Invalid font')
     }
@@ -301,7 +306,15 @@ export class Store {
   addAsset(scope: string, name: string, b: Buffer) {
     const mime = media(b),
       assetId = this.blobs.put(b)
-    this.run('INSERT OR IGNORE INTO assets VALUES(?,?,?,?,?)', assetId, scope, name, mime, b.length)
+    // An older version may have stored the same bytes without recognizing the type.
+    this.run(
+      'INSERT INTO assets VALUES(?,?,?,?,?) ON CONFLICT(id,scope) DO UPDATE SET mime=excluded.mime',
+      assetId,
+      scope,
+      name,
+      mime,
+      b.length,
+    )
     return { assetId, name, mime, size: b.length }
   }
   system(key: string, version?: string, sha?: string): System {
@@ -392,6 +405,7 @@ export class Store {
       const i = visible(s)
         .reverse()
         .find((i) => contains(i.masked || i.world, a.area))
+      check(a.time === undefined || i?.kind === 'video', 'time needs an area inside a video')
       const [x, y, w, h] = a.area
       let local: Rect | undefined, normalized: Rect | undefined
       if (i) {
@@ -413,6 +427,7 @@ export class Store {
         normalized,
         source: i ? hash(json(i)) : undefined,
         scroll: a.scroll,
+        time: i?.kind === 'video' ? a.time || 0 : undefined,
         elementId: a.elementId,
         crop: crop ? this.blobs.put(crop) : undefined,
       })

@@ -24,7 +24,7 @@
   <img src="docs/screenshots/canvas.png" alt="Workmat shows the same travel site at desktop and mobile widths, with two comment pins on the canvas." width="100%">
 </picture>
 
-Your agent puts HTML pages, images, and text on a canvas through the **Model Context Protocol (MCP)**. You can try a hover state, scroll through a page, or compare two revisions. When you leave a comment, the agent gets the revision and the coordinates of the point or area you marked.
+Your agent puts HTML pages, images, videos, and text on a canvas through the **Model Context Protocol (MCP)**. You can try a hover state, scroll through a page, or compare two revisions. When you leave a comment, the agent gets the revision and the coordinates of the point or area you marked. On a video, it also gets the time and an image of that frame.
 
 Workmat keeps your library on your computer. You can explore the examples without an account or an agent.
 

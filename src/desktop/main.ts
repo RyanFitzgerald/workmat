@@ -632,7 +632,7 @@ async function boot() {
       headers: {
         'Content-Type': names[name],
         'Content-Security-Policy':
-          "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src wmframe:; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src wmframe:; frame-src wmframe:; base-uri 'none'; form-action 'none'",
       },
     })
   })

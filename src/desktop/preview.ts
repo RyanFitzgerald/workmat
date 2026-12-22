@@ -75,6 +75,21 @@ function inspection(selector?: string, elementId?: string) {
     elements,
   }
 }
+// Runs in the preview page. The capture shows the frame at this time.
+function seek(time: number) {
+  return new Promise<void>((done, fail) => {
+    const v = document.querySelector('video')!
+    const error = () => fail(Error('Workmat cannot play this video. Use H.264 MP4 or WebM.'))
+    const go = () => {
+      v.onseeked = () => requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      v.currentTime = Math.min(time, v.duration)
+    }
+    if (v.error) return error()
+    v.onerror = error
+    if (v.readyState) go()
+    else v.onloadedmetadata = go
+  })
+}
 export class Preview {
   pool: Worker[] = []
   active = 0
@@ -250,12 +265,13 @@ export class Preview {
     tile?: Rect,
     scroll?: number[],
     reset = false,
+    time = 0,
   ) {
     const [vw, vh] = viewport(i),
       [, , tw, th] = tile || [0, 0, vw, vh]
     const width = Math.max(1, Math.round(tw * scale)),
       height = Math.max(1, Math.round(th * scale))
-    const cache = (client === 'static' || client === 'viewer') && !scroll
+    const cache = (client === 'static' || client === 'viewer') && !scroll && !time
     const d = this.store(),
       sys = s.system ? d.system(s.system.id, s.system.version) : null
     const keyHash = hash(
@@ -279,6 +295,7 @@ export class Preview {
       i,
       client,
       async (w) => {
+        if (i.kind === 'video') await w.win.webContents.executeJavaScript(`(${seek})(${Number(time)})`)
         if (scroll || client === 'viewer') {
           await w.win.webContents.executeJavaScript(
             `scrollTo(${Number(scroll?.[0] || 0)},${Number(scroll?.[1] || 0)})`,
@@ -341,6 +358,12 @@ export class Preview {
         c = ctx.thread
       const crop = async (scene: Scene, r: Rect) => {
         const i = visible(scene).find((v) => v.id === c.itemId)
+        if (i?.kind === 'video') {
+          const scale = Math.min(1, 1280 / Math.max(...viewport(i)))
+          return {
+            data: await this.frame(key, scene, i, 'static', scale, undefined, undefined, false, c.time),
+          }
+        }
         if (i?.kind === 'html' && c.scroll) {
           const [x, y, w, h] = i.world,
             [vw, vh] = viewport(i)
@@ -392,6 +415,7 @@ export class Preview {
     if (a.view?.scheme) for (const frame of s.items) if (frame.kind === 'html') frame.scheme = a.view.scheme
     const i = s.items.find((i) => i.id === a.itemId)
     if (a.itemId) check(i && i.kind !== 'group', 'Unknown frame')
+    check(!a.time || (i?.kind === 'video' && !a.region), 'time needs the itemId of a video')
     if (tool === 'inspect' || tool === 'preview_interact') {
       check(i?.kind === 'html', 'An HTML item is required')
       return this.withPage(key, s, i, client, async (w) => {
@@ -448,6 +472,7 @@ export class Preview {
               undefined,
               a.view?.scroll,
               a.reset,
+              a.time,
             ),
             scale: a.scale || 1,
             region: placeRect(s, i),
@@ -458,7 +483,7 @@ export class Preview {
       ? db
           .threads(key)
           .filter((t) => !t.done)
-          .map((t) => ({ commentId: t.id, area: anchor(t, anchored) }))
+          .map((t) => ({ commentId: t.id, area: anchor(t, anchored), time: t.time }))
           .filter((t) => overlaps(output.region, t.area))
       : undefined
     return {

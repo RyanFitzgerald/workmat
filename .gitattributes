@@ -4,6 +4,7 @@
 *.woff2 binary
 *.workmat binary
 *.zip binary
+*.mp4 binary
 # These licenses are part of the byte-exact sample design systems.
 resources/licenses/*.txt -text
 resources/licenses/core.txt whitespace=cr-at-eol
