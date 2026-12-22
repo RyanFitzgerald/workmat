@@ -228,7 +228,7 @@ const { unpack } = require('../test-results/core.cjs')
     await preview('Tabs').getByText('Overview').waitFor()
     assert(await page.locator('#systemScroll').evaluate((el) => el.scrollWidth <= el.clientWidth))
     await approval.click()
-    await page.locator('iframe.spec').waitFor({ state: 'detached' })
+    await page.waitForFunction(() => !document.querySelector('iframe.spec'))
     assert.equal(
       (await agent('inspect', { projectId, itemId: 'controls' })).warnings.includes(
         'Component bundle blocked',
