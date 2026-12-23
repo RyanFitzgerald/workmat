@@ -140,9 +140,9 @@ const mobile = (note) => `export async function make_mobile({ frame, input, work
     assert.equal(await p.locator('#world .mark').count(), 0)
     await row('ready-to-ship').getByText('Ran when the page changed, just now').waitFor()
 
-    // Click a frame to select it, or use the list.
+    // Click a frame to select it, or use the list. A narrow window puts the sidebar over the frame's right side.
     const about = await p.locator('[data-frame="about"]').boundingBox()
-    await p.mouse.click(about.x + about.width / 2, about.y + about.height / 2)
+    await p.mouse.click(about.x + 12, about.y + about.height / 2)
     assert.equal(await p.getByLabel('Selected frame').inputValue(), 'about')
     await p.getByLabel('Selected frame').selectOption('home')
 
