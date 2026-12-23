@@ -1,343 +1,218 @@
 ---
 import Icon from './Icon.astro'
 import Roam from './Roam.astro'
+import Frames from './Frames.astro'
+import Pointer from './Pointer.astro'
+import DemoSystem from './DemoSystem.astro'
+import logo from '../../../resources/assets/light.svg?url'
+import '../styles/demo.css'
+
+const chapters = ['Canvas', 'Comments', 'Plugins', 'Design system', 'Frames']
 ---
 
-<figure class="wrap" aria-label="Interactive Workmat preview of the Roam website">
-  <div class="toolbar">
+<figure
+  id="demo"
+  class="wrap"
+  aria-label="Interactive demo of Workmat. Comments and plugin results are examples."
+>
+  <div class="player">
     <div class="lights" aria-hidden="true">
       <i></i>
       <i></i>
       <i></i>
     </div>
-    <strong>Roam website</strong>
-    <span class="revision">
-      <Icon name="clock-counter-clockwise" /> Revision 3
-    </span>
-    <span class="system">
-      <Icon name="stack" /> Roam
-    </span>
-    <button id="comments" aria-expanded="false" aria-label="Show comments">
-      <Icon name="chat-circle-text" /> <span>Comments</span> <b>2</b>
+    <button id="motion" title="Play tour" aria-label="Play tour">
+      <Icon name="play" fill />
+      <Icon name="pause" fill />
     </button>
-    <button id="motion" aria-label="Pause animation" title="Pause animation">
-      <span class="pause">
-        <Icon name="pause" fill />
-      </span>
-      <span class="play">
-        <Icon name="play" fill />
-      </span>
+    <div class="chapters">
+      {chapters.map((label) => (
+        <button data-chapter title={'Show ' + label} aria-label={'Show ' + label}>
+          <span>{label}</span>
+        </button>
+      ))}
+    </div>
+    <button id="expand" aria-label="Expand demo" title="Expand demo">
+      <Icon name="arrows-out-simple" />
     </button>
   </div>
-  <div class="viewport">
-    <div class="boards">
-      <Roam />
-      <Roam mobile />
+  <div class="workspace">
+    <div class="library">
+      <div class="brand">
+        <img src={logo} alt="Workmat" width="122" />
+        <button data-sidebar title="Hide sidebar" aria-label="Hide sidebar">
+          <Icon name="sidebar-simple" />
+        </button>
+      </div>
+      <label class="search">
+        <Icon name="magnifying-glass" />
+        <input
+          type="search"
+          aria-label="Filter demo projects and systems"
+          placeholder="Find by name or tag"
+        />
+      </label>
+      <small>
+        Projects <Icon name="sliders-horizontal" />
+      </small>
+      <button id="project">
+        Roam website <small>2m</small>
+      </button>
+      <button id="campaign">
+        Roam campaign <small>3d</small>
+      </button>
+      <small>Design systems</small>
+      <button id="roam">
+        Roam <small>now</small>
+      </button>
+      <div class="local">
+        <Icon name="hard-drive" /> Local workspace
+      </div>
     </div>
-    <div class="zoom">
-      <button id="out" aria-label="Zoom out">
-        <Icon name="minus" />
-      </button>
-      <button id="in" aria-label="Zoom in">
-        <Icon name="plus" />
-      </button>
-      <button id="fit" aria-label="Fit canvas" title="Fit canvas">
-        <Icon name="corners-out" />
-      </button>
+    <div class="work">
+      <div class="bar">
+        <button data-sidebar title="Show sidebar" aria-label="Show sidebar">
+          <Icon name="sidebar-simple" />
+        </button>
+        <strong id="name">Roam website</strong>
+        <span class="history">
+          <Icon name="tag" />
+          <Icon name="clock-counter-clockwise" /> Revision <span id="revision">3</span>
+        </span>
+        <button id="linked">
+          <Icon name="stack" /> Roam
+        </button>
+        <span class="version">v1.0.0</span>
+        <button id="comments" aria-label="Comments">
+          <Icon name="chat-circle-text" />
+          <span>Comments</span>
+          <b id="count">1</b>
+        </button>
+        <button id="plugins" aria-label="Plugins">
+          <Icon name="squares-four" />
+          <span>Plugins</span>
+        </button>
+        <button id="back">
+          <Icon name="arrow-left" /> Canvas
+        </button>
+      </div>
+      <div class="stage">
+        <div class="viewport">
+          <div class="boards">
+            <Roam />
+            <Roam mobile />
+            <Frames />
+          </div>
+          <div class="marks"></div>
+          <div class="area" hidden></div>
+          <form id="composer" hidden>
+            <textarea
+              required
+              aria-label="Demo comment"
+              placeholder="Leave a comment"
+              maxlength="500"
+            ></textarea>
+            <div>
+              <small id="coords"></small>
+              <button type="button" id="cancel" aria-label="Cancel comment">
+                <Icon name="x" />
+              </button>
+              <button class="submit">Comment</button>
+            </div>
+          </form>
+          <div class="tools">
+            <button id="select" title="Zoom to a frame" aria-label="Zoom to a frame">
+              <Icon name="cursor" />
+            </button>
+            <button id="pan" title="Pan" aria-label="Pan">
+              <Icon name="hand-palm" />
+            </button>
+            <button
+              id="comment"
+              title="Click to add a pin or drag to mark an area"
+              aria-label="Add a comment"
+            >
+              <Icon name="chat-circle" />
+            </button>
+          </div>
+          <div class="zoom">
+            <button id="out" aria-label="Zoom out">
+              <Icon name="minus" />
+            </button>
+            <span id="percent">50%</span>
+            <button id="in" aria-label="Zoom in">
+              <Icon name="plus" />
+            </button>
+            <button id="fit" aria-label="Fit canvas" title="Fit canvas">
+              <Icon name="corners-out" />
+            </button>
+          </div>
+          <div class="hint" hidden>
+            Click to add a pin or drag to mark an area.
+          </div>
+        </div>
+        <div class="drawer" hidden>
+          <div class="drawer-head">
+            <strong></strong>
+            <button id="close" aria-label="Close panel">
+              <Icon name="x" />
+            </button>
+          </div>
+          <div id="threads">
+            <div class="filters">
+              <button id="open">Open</button>
+              <button id="resolved">Resolved</button>
+            </div>
+            <div class="entries"></div>
+            <p>Demo comments stay on this page.</p>
+          </div>
+          <div id="checks">
+            <div class="field">
+              <Icon name="device-mobile" /> Home · Mobile
+            </div>
+            <div class="plugin">
+              <b>
+                <Icon name="check-circle" /> Ready to ship
+              </b>
+              <p>Checks contrast, alt text and more</p>
+              <button class="submit" id="check">
+                Check page
+              </button>
+              <small>
+                <Icon name="plugs-connected" /> ready_to_ship
+              </small>
+              <div id="results" hidden>
+                <b>Ready to ship</b>
+                {['Contrast', 'Alt text', 'Overflow', 'Placeholder copy'].map((label) => (
+                  <div>
+                    <Icon name="check" />
+                    {label}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div class="plugin">
+              <b>
+                <Icon name="arrows-out-simple" /> Screen sizes
+              </b>
+              <p>Copies a page at common widths</p>
+            </div>
+            <p>Sample results for this demo.</p>
+          </div>
+        </div>
+        <DemoSystem />
+      </div>
+    </div>
+    <div class="cursors" aria-hidden="true">
+      {['You', 'Claude Code', 'Codex', 'Grok Build'].map((name) => (
+        <div class="cursor">
+          <Pointer />
+          <span>{name}</span>
+        </div>
+      ))}
     </div>
   </div>
 </figure>
-<style>
-  figure {
-    background: white;
-    border-radius: 17px;
-    overflow: hidden;
-    box-shadow:
-      0 0 0 1px #21332821,
-      0 0 0 7px #d6e1d85c,
-      0 22px 65px -20px #0c49362e;
-    color: #41514b;
-    font-size: 14px;
-  }
-  .toolbar,
-  .toolbar span,
-  .lights,
-  button,
-  .zoom {
-    display: flex;
-    align-items: center;
-  }
-  .toolbar {
-    height: 58px;
-    padding: 0 18px 0 22px;
-    gap: 25px;
-    border-bottom: 1px solid var(--line);
-    font-weight: 490;
-  }
-  .toolbar span,
-  button {
-    gap: 8px;
-  }
-  .toolbar :global(.icon),
-  .zoom :global(.icon) {
-    font-size: 18px;
-  }
-  strong {
-    color: var(--ink);
-    font-size: 16px;
-    font-weight: 625;
-    letter-spacing: -0.035em;
-  }
-  .lights {
-    gap: 8px;
-    padding-right: 23px;
-    height: 21px;
-    border-right: 1px solid var(--line);
-  }
-  i {
-    width: 12px;
-    height: 12px;
-    background: #ff6058;
-    border-radius: 50%;
-  }
-  i:nth-child(2) {
-    background: #ffbe2f;
-  }
-  i:last-child {
-    background: #28c841;
-  }
-  button {
-    justify-content: center;
-    min-width: 34px;
-    height: 34px;
-    border-radius: 7px;
-  }
-  button:hover,
-  button[aria-expanded='true'] {
-    color: var(--pine);
-    background: #e4f3ed;
-  }
-  button:disabled {
-    color: #a9b3ae;
-    cursor: default;
-    background: none;
-  }
-  #comments {
-    margin-left: auto;
-    padding-inline: 6px;
-  }
-  b {
-    border-radius: 5px;
-    font-size: 12px;
-    background: #edf1ee;
-    padding: 2px 5px;
-    color: var(--ink);
-  }
-  #motion {
-    position: relative;
-  }
-  #motion::before,
-  #fit::before {
-    content: '';
-    position: absolute;
-    left: -10px;
-    width: 1px;
-    height: 18px;
-    background: var(--line);
-  }
-  #motion .play,
-  #motion.paused .pause {
-    display: none;
-  }
-  #motion.paused .play {
-    display: flex;
-  }
-  .viewport {
-    overflow: hidden;
-    position: relative;
-    background:
-      radial-gradient(#cdd7d1 1px, transparent 1.2px) center / 20px 20px,
-      #f3f6f3;
-    cursor: grab;
-    touch-action: pan-y;
-    user-select: none;
-    padding: 3.6% 5.4% 8%;
-  }
-  .viewport:active {
-    cursor: grabbing;
-  }
-  .boards {
-    display: flex;
-    justify-content: space-between;
-    transform-origin: 50% 28%;
-  }
-  .zoom {
-    position: absolute;
-    right: 2%;
-    bottom: 3%;
-    padding: 4px;
-    box-shadow: 0 2px 8px #182b2120;
-    background: white;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    cursor: auto;
-  }
-  #fit {
-    position: relative;
-    margin-left: 16px;
-  }
-  @media (max-width: 850px) {
-    .toolbar {
-      gap: 14px;
-      font-size: 12px;
-      padding-inline: 12px;
-      height: 48px;
-    }
-    .lights {
-      padding-right: 14px;
-      gap: 6px;
-    }
-    i {
-      width: 9px;
-      height: 9px;
-    }
-    .toolbar .system {
-      display: none;
-    }
-    .viewport {
-      padding-bottom: 74px;
-    }
-    strong {
-      font-size: 14px;
-    }
-  }
-  @media (max-width: 650px) {
-    .toolbar .revision,
-    #comments span,
-    #comments b {
-      display: none;
-    }
-    .toolbar {
-      gap: 9px;
-    }
-    .toolbar .lights {
-      padding-right: 9px;
-    }
-    .viewport {
-      padding-top: 20px;
-    }
-    .zoom {
-      right: 5%;
-    }
-  }
-</style>
 <script>
-  const viewport = document.querySelector<HTMLElement>('.viewport')!
-  const boards = viewport.querySelector<HTMLElement>('.boards')!
-  const motion = document.querySelector<HTMLButtonElement>('#motion')!
-  const comments = document.querySelector<HTMLButtonElement>('#comments')!
-  const pins = [...boards.querySelectorAll<HTMLButtonElement>('.pin')]
-  const zoomIn = document.querySelector<HTMLButtonElement>('#in')!
-  const zoomOut = document.querySelector<HTMLButtonElement>('#out')!
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const tour = boards.animate(
-    [
-      { transform: 'translate(0%, 0%) scale(1)' },
-      { transform: 'translate(2.3%, .4%) scale(1.065)' },
-      { transform: 'translate(-2.2%, -2%) scale(1.055)' },
-      { transform: 'translate(0%, 0%) scale(1)' },
-    ],
-    { duration: 16000, iterations: Infinity, easing: 'ease-in-out' },
-  )
-  let scale = 1,
-    x = 0,
-    y = 0
-
-  function setPlaying(active: boolean) {
-    if (active) {
-      setComments([])
-      zoomIn.disabled = zoomOut.disabled = false
-      tour.play()
-    } else {
-      tour.pause()
-    }
-    motion.classList.toggle('paused', !active)
-    motion.title = active ? 'Pause animation' : 'Play animation'
-    motion.setAttribute('aria-label', motion.title)
-  }
-  function render() {
-    // Keep part of the example in view even after a long drag.
-    const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(v, limit))
-    x = clamp(x, boards.clientWidth * scale * 0.48)
-    y = clamp(y, boards.clientHeight * scale * 0.38)
-    boards.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
-    zoomIn.disabled = scale >= 1.6
-    zoomOut.disabled = scale <= 0.6
-  }
-  function manual() {
-    if (tour.playState === 'idle') return
-    setPlaying(false)
-    const matrix = new DOMMatrix(getComputedStyle(boards).transform)
-    x = matrix.e
-    y = matrix.f
-    scale = matrix.a
-    tour.cancel()
-    render()
-  }
-  function fit() {
-    manual()
-    x = y = 0
-    scale = 1
-    render()
-  }
-  function setComments(open: HTMLButtonElement[]) {
-    if (open.length) fit()
-    for (const pin of pins) {
-      const visible = open.includes(pin)
-      pin.setAttribute('aria-expanded', String(visible))
-      const note = pin.nextElementSibling as HTMLElement
-      note.hidden = !visible
-    }
-    comments.setAttribute('aria-expanded', String(open.length > 0))
-    comments.setAttribute('aria-label', open.length ? 'Hide comments' : 'Show comments')
-  }
-  setPlaying(!reduced.matches)
-  reduced.onchange = () => setPlaying(!reduced.matches)
-  motion.onclick = () => setPlaying(tour.playState !== 'running')
-  comments.onclick = () => setComments(comments.ariaExpanded === 'true' ? [] : pins)
-  for (const pin of pins) {
-    pin.onclick = () => setComments(pin.ariaExpanded === 'true' ? [] : [pin])
-  }
-  viewport.closest('figure')!.onkeydown = (e) => {
-    if (e.key === 'Escape') setComments([])
-  }
-  for (const button of [zoomIn, zoomOut]) {
-    button.onclick = () => {
-      manual()
-      scale = Math.round(scale * 5 + (button === zoomIn ? 1 : -1)) / 5
-      render()
-    }
-  }
-  document.querySelector<HTMLButtonElement>('#fit')!.onclick = fit
-  viewport.onpointerdown = (e) => {
-    if (e.button !== 0 || !e.isPrimary || (e.target as Element).closest('button, .zoom, .note')) return
-    viewport.setPointerCapture(e.pointerId)
-    let startX: number, startY: number
-    viewport.onpointermove = (event) => {
-      if (event.pointerId !== e.pointerId) return
-      if (startX === undefined) {
-        if (e.pointerType === 'touch' && Math.abs(event.clientX - e.clientX) < 8) return
-        manual()
-        startX = e.clientX - x
-        startY = e.clientY - y
-      }
-      x = event.clientX - startX
-      y = event.clientY - startY
-      render()
-    }
-    viewport.onlostpointercapture = () => {
-      viewport.onpointermove = null
-    }
-  }
-  viewport.ondragstart = () => false
+  import '../demo'
 </script>

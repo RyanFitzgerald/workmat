@@ -28,6 +28,17 @@ const { title, description, sections, source, link } = Astro.props
     <article>
       <h1>{title}</h1>
       <p class="description">{description}</p>
+      <details class="contents">
+        <summary>On this page</summary>
+        <nav aria-label="On this page">
+          {sections.map(([id, label]) => (
+            <a href={'#' + id}>{label}</a>
+          ))}
+          <a class="text-link" href={source}>
+            {link} <Icon name="arrow-up-right" />
+          </a>
+        </nav>
+      </details>
       <slot />
     </article>
   </div>
@@ -44,9 +55,16 @@ const { title, description, sections, source, link } = Astro.props
     color: #354640;
     font-size: 17px;
   }
-  .guide nav {
+  .guide .contents {
+    display: none;
+  }
+  .guide aside nav {
     position: sticky;
     top: 48px;
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+  }
+  .guide nav {
     flex-direction: column;
     align-items: start;
     gap: 12px;
@@ -113,6 +131,7 @@ const { title, description, sections, source, link } = Astro.props
   }
   .guide kbd,
   .guide code {
+    overflow-wrap: anywhere;
     background: #ebefec;
     border-radius: 4px;
     padding: 2px 6px;
@@ -161,6 +180,13 @@ const { title, description, sections, source, link } = Astro.props
     }
     .guide aside {
       display: none;
+    }
+    .guide .contents {
+      display: block;
+      margin-top: 28px;
+    }
+    .guide .contents nav {
+      margin-top: 14px;
     }
     .guide .description {
       font-size: 18px;

@@ -1,6 +1,6 @@
 # Verification and packaging
 
-Start with a fresh [checkout](../README.md#quick-start). Run the following commands in a desktop session. The tests open and close app windows. Let them finish before you use those windows.
+Start with a fresh [checkout](../README.md#get-the-source-files). Run the following commands in a desktop session. The tests open and close app windows. Let them finish before you use those windows.
 
 ```sh
 npm ci

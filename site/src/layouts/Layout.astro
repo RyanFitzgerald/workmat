@@ -1,6 +1,7 @@
 ---
 import logo from '../../../resources/assets/light.svg?url'
 import mark from '../../../resources/assets/mark.svg?url'
+import share from '../assets/workmat-share.png'
 import GitHubMark from '../components/GitHubMark.astro'
 import Icon from '../components/Icon.astro'
 import { github } from '../config'
@@ -11,6 +12,9 @@ interface Props {
   description: string
 }
 const { title, description } = Astro.props
+const origin = import.meta.env.DEV ? Astro.url : Astro.site
+const shareUrl = new URL(share.src, origin).href
+const shareAlt = 'Workmat — One canvas for you and your agents. Claude Code and Codex cursors above green wireframe hills.'
 const pages = [
   ['Features', '/#features'],
   ['Docs', '/docs/'],
@@ -29,8 +33,20 @@ const pages = [
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Workmat" />
+    <meta property="og:url" content={new URL(Astro.url.pathname, origin).href} />
+    <meta property="og:image" content={shareUrl} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content={String(share.width)} />
+    <meta property="og:image:height" content={String(share.height)} />
+    <meta property="og:image:alt" content={shareAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={shareUrl} />
+    <meta name="twitter:image:alt" content={shareAlt} />
   </head>
-  <body>
+  <body id="top">
     <a class="skip" href="#main">
       Skip to content
     </a>
@@ -53,17 +69,33 @@ const pages = [
     <main id="main">
       <slot />
     </main>
-    <footer class="wrap">
-      <a href="/">
-        <img src={logo} alt="Workmat" width="123" height="17" />
-      </a>
-      <nav aria-label="Footer">
-        <a href="/docs/">Docs</a>
-        <a href="/changelog/">Changelog</a>
-        <a href={github + '/blob/main/CONTRIBUTING.md'}>Contribute</a>
-        <a href={github + '/blob/main/LICENSE'}>MIT License</a>
-        <a href="/credits/">Credits</a>
-      </nav>
+    <footer>
+      <div class="wrap">
+        <div class="identity">
+          <a href="/" aria-label="Workmat home">
+            <img src={logo} alt="Workmat" width="162" height="23" />
+          </a>
+          <p>An open-source canvas for macOS and Windows.</p>
+        </div>
+        <nav aria-label="Product">
+          <strong>Product</strong>
+          <a href="/#features">Features</a>
+          <a href="/docs/">Docs</a>
+          <a href="/changelog/">Changelog</a>
+        </nav>
+        <nav aria-label="Project">
+          <strong>Project</strong>
+          <a href={github}>
+            GitHub <Icon name="arrow-up-right" />
+          </a>
+          <a href={github + '/blob/main/CONTRIBUTING.md'}>Contribute</a>
+          <a href={github + '/blob/main/LICENSE'}>MIT License</a>
+          <a href="/credits/">Credits</a>
+        </nav>
+        <a href="#top" class="to-top">
+          Back to top <Icon name="arrow-up" />
+        </a>
+      </div>
     </footer>
   </body>
 </html>

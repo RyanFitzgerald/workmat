@@ -15,6 +15,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
+  <a href="#use-plugins">Plugins</a> ·
   <a href="docs/MCP.md">MCP reference</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
@@ -30,28 +31,51 @@ Workmat keeps your library on your computer. You can explore the examples withou
 
 ## Quick start
 
-Use **macOS on Apple silicon** or **Windows x64**. Install [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/en/download) 24.14 or later with npm. On Windows, also install [Go 1.26](https://go.dev/dl/) for the native launcher.
+**For everyday use, build and install Workmat once.** After installation, open it from Applications on macOS or the Start menu on Windows. You can close the terminal and remove the source folder. To work on the code, [run from source](#run-from-source) instead.
+
+### Get the source files
+
+1. Install [Node.js](https://nodejs.org/en/download) 24.14 or later with npm. On Windows, also install [Go 1.26](https://go.dev/dl/) for the launcher.
+2. [Download the source ZIP](https://github.com/RyanFitzgerald/workmat/archive/refs/heads/main.zip) and extract it. If you use Git, run `git clone https://github.com/RyanFitzgerald/workmat.git` instead.
+3. Open a terminal in the folder that contains `package.json` and `package-lock.json`. Run `npm ci` to install the dependencies.
+
+### Build and install
+
+Run the command for your computer in the same terminal. It builds the app and creates the installation files in `release/`.
+
+| Computer | Command | Install |
+| --- | --- | --- |
+| macOS on Apple silicon | `npm run package:mac:local` | Open the `.dmg` in `release/`. Drag **Workmat** to **Applications**. Eject the disk image. |
+| Windows x64 | `npm run package:windows` | Run `Workmat-Setup-<version>-x64.exe` in `release/` and follow the prompts. |
+
+Open the installed app before you [connect an agent](#connect-an-agent). These packages are for local use. See [Verification and packaging](docs/VERIFICATION.md) if you plan to distribute a build.
+
+### Run from source
+
+For development, [get the source files](#get-the-source-files) and skip the packaging step. Keep the source folder and run this command there each time you want to test a change.
 
 ```sh
-git clone https://github.com/RyanFitzgerald/workmat.git
-cd workmat
-npm ci
 npm start
 ```
 
-The first run downloads Electron. To try a review without an agent, select **Load example projects** and open **Roam website**.
+- `npm run build` compiles the app into `dist/`. It does not open Workmat or create an installer.
+- `npm start` runs that build and opens Workmat in Electron. It leaves the installed app unchanged.
+- The installed app and the source app use the same library by default. See [Keep development separate](CONTRIBUTING.md#keep-development-separate) to use a test library.
+
+### Update Workmat
+
+Quit Workmat and close connected clients. Extract a fresh source ZIP into a new folder, or run `git pull --ff-only` in your Git checkout. Run `npm ci` again.
+
+- **Installed app** — Repeat [Build and install](#build-and-install) to replace the old app. Open the new copy once to refresh the agent launcher.
+- **Development** — Run `npm start` from the updated folder.
+
+### Try a review
+
+Select **Load example projects** and open **Roam website**. You can do this without an agent.
 
 1. Press **V** and hover over a trip.
 2. Press **C** and drag around the mobile headline to leave a comment.
 3. Press **0** to fit both pages on the canvas.
-
-To update, quit Workmat and run these commands from the `workmat` folder.
-
-```sh
-git pull --ff-only
-npm ci
-npm start
-```
 
 ## Connect an agent
 
@@ -68,6 +92,17 @@ After you add a comment, ask the agent to read it, update the page, and resolve 
 
 **Privacy** — Your agent can send content to its provider. Limit each connection to the projects and tools it needs. Keep connection details private. Review component code before you approve it. See [Security](SECURITY.md).
 
+## Use plugins
+
+Open **Roam website** and select **Plugins** beside **Comments**. Both included plugins start turned off. You can run them without an agent.
+
+| Task | Steps | Result |
+| --- | --- | --- |
+| [Check an HTML page](docs/screenshots/roam-check.png) | Select **Home · Mobile**, turn on **Ready to ship**, and select **Check page**. | Review contrast, missing alt text, overflow, and placeholder text. Select a finding to see it on the page. |
+| [Compare screen widths](docs/screenshots/roam-sizes.png) | Select **Home · Desktop**, turn on **Screen sizes**, enter `390, 768, 1024`, and select **Make sizes**. | Workmat adds copies below the originals. Select **Show on canvas** to see them. |
+
+An agent can run enabled actions with its existing project permissions. Ask it to [create and test a plugin](docs/MCP.md#plugins) on a copy of your project. Review the requested access and select **View code** before you select **Turn on** or **Accept update**. Use **Save a copy** to share the JavaScript file.
+
 ## Explore the workspace
 
 | Task | What to try |
@@ -75,7 +110,6 @@ After you add a comment, ask the agent to read it, update the page, and resolve 
 | Review a layout | Press **H** to pan or hold **Space**. Press **V** to interact with a page. Press **C** to [mark a point or area](docs/screenshots/comment.png). |
 | Find a project | Press **⌘K** or **Ctrl+K**. Search by name or use `#tag`. |
 | Use a design system | Open **Design systems** in the sidebar. Review its README, CSS variables, fonts, assets, and [live components](docs/screenshots/starter-components.png). |
-| Add actions | Open **Plugins** and turn on **Ready to ship** or **Screen sizes**. Ask your agent to [make a plugin](docs/MCP.md#plugins) for steps you repeat. |
 | Present a deck | Open **Forma pitch deck** and select **Present**. Use the arrow keys to change slides. |
 | Share a project | Right-click its name and select **Export**. Save a portable `.workmat` archive, a PNG, or a slide PDF. Choose whether to include history and feedback. |
 | Set up your library | Open **Settings** to select the theme, change the storage folder, back up the database, or restore an item from Trash. |

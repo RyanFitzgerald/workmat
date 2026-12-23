@@ -4,6 +4,7 @@ import { github } from '../config'
 import { Content as Photos } from '../../../resources/licenses/photos.md'
 import inter from '../../../resources/licenses/inter.txt?raw'
 import mono from '../../../resources/licenses/dm-mono.txt?raw'
+import agentIcons from '../assets/agents/LICENSE.txt?raw'
 import icons from '../../../resources/licenses/core.txt?raw'
 ---
 
@@ -22,12 +23,17 @@ import icons from '../../../resources/licenses/core.txt?raw'
     ['Inter', inter],
     ['DM Mono', mono],
     ['Phosphor Icons', icons],
+    ['Agent logos from Lobe Icons', agentIcons],
   ].map(([name, text]) => (
     <details>
       <summary>{name}</summary>
       <p>{text}</p>
     </details>
   ))}
+  <p>
+    <a href="https://github.com/lobehub/lobe-icons">Lobe Icons</a> provides the artwork for Anthropic’s
+    Claude Code, OpenAI’s Codex, xAI’s Grok, and Google’s Gemini.
+  </p>
   <div id="photos">
     <Photos />
   </div>

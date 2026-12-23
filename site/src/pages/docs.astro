@@ -1,75 +1,246 @@
 ---
 import { Image } from 'astro:assets'
+import { version } from '../../../package.json'
 import connection from '../../../docs/screenshots/connect-codex.png'
+import check from '../../../docs/screenshots/roam-check.png'
+import sizes from '../../../docs/screenshots/roam-sizes.png'
 import Guide from '../layouts/Guide.astro'
+import Icon from '../components/Icon.astro'
 import { github, downloads } from '../config'
 
 const reference = github + '/blob/main/docs/MCP.md'
-const [mac, windows] = downloads
+const sourceZip = github + '/archive/refs/heads/main.zip'
+const installers = downloads.filter(({ url }) => url)
 ---
 
 <Guide
-  title="Getting started"
-  description="Install Workmat, try the Roam example, and ask your agent to change the mobile layout."
+  title="Workmat guide"
+  description="Install Workmat, review a prototype, and run plugins with or without an agent."
   sections={[
     ['install', 'Install Workmat'],
+    ['source', 'Run from source'],
+    ['update', 'Update Workmat'],
     ['review', 'Review a prototype'],
+    ['plugins', 'Use plugins'],
     ['connect', 'Connect an agent'],
     ['revise', 'Request a change'],
     ['systems', 'Use a design system'],
-    ['export', 'Export your work'],
+    ['export', 'Export and back up'],
   ]}
   source={reference}
   link="MCP reference"
 >
   <h2 id="install">Install Workmat</h2>
-  <h3 id="macos">macOS · Apple silicon</h3>
-  {!mac.url ? (
-    <p>
-      Follow the <a href="#source">source setup</a> below. The macOS installer link is not available yet.
-    </p>
-  ) : (
-    <p>
-      <a href={mac.url}>Download Workmat for macOS</a>. Open the disk image and drag Workmat to Applications.
-    </p>
-  )}
-  <h3 id="windows">Windows · x64</h3>
-  {!windows.url ? (
-    <p>
-      Follow the <a href="#source">source setup</a> below. The Windows installer link is not available yet.
-    </p>
-  ) : (
-    <p>
-      <a href={windows.url}>Download Workmat for Windows</a>. Run the installer and follow the instructions.
-    </p>
-  )}
-  <h3 id="source">Run from source</h3>
   <p>
-    Install <a href="https://git-scm.com/downloads">Git</a> and{' '}
-    <a href="https://nodejs.org/en/download">Node.js</a> 24.14 or later with npm. On Windows, also install{' '}
-    <a href="https://go.dev/dl/">Go 1.26</a> for the launcher. Then run these commands in a terminal.
+    Build Workmat once for macOS on Apple silicon or Windows x64. Then open the installed app without a
+    terminal. If you plan to change the code, <a href="#source">run from source</a>.
   </p>
-  <pre><code>{`git clone ${github}.git
-cd workmat
-npm ci
-npm start`}</code></pre>
+  {installers.length > 0 && (
+    <div class="installers">
+      {installers.map(({ platform, icon, url }) => (
+        <a href={url}>
+          <Icon name={icon} /> Download for {platform} {platform === 'macOS' ? '(Apple silicon)' : '(x64)'}
+        </a>
+      ))}
+      <p>
+        If you have an installer, skip the source setup and build commands. On macOS, open the disk image and
+        drag Workmat to Applications. On Windows, run the installer. Then <a href="#review">try a review</a>.
+      </p>
+    </div>
+  )}
+  <h3 id="setup">Get the source files</h3>
+  <ol>
+    <li>
+      Install <a href="https://nodejs.org/en/download">Node.js</a> 24.14 or later with npm. On Windows, also
+      install <a href="https://go.dev/dl/">Go 1.26</a> for the launcher.
+    </li>
+    <li>
+      <a href={sourceZip}>Download the source ZIP</a> and extract it.
+      <details>
+        <summary>Use Git instead</summary>
+        <p>
+          If you have <a href="https://git-scm.com/downloads">Git</a>, clone the repository.
+        </p>
+        <pre><code>{`git clone ${github}.git
+cd workmat`}</code></pre>
+      </details>
+    </li>
+    <li>
+      Open Terminal or PowerShell in the folder that contains <code>package.json</code>. Run this command to
+      install the dependencies.
+    </li>
+  </ol>
+  <pre><code>npm ci</code></pre>
+  <p>
+    In the same terminal, run the command for <a href="#macos">macOS</a> or <a href="#windows">Windows</a>. It
+    builds the app and creates the installation files in <code>release/</code>. You can skip{' '}
+    <code>npm start</code>.
+  </p>
+  <h3 id="macos">
+    <Icon name="apple-logo" /> macOS on Apple silicon
+  </h3>
+  <pre><code>npm run package:mac:local</code></pre>
+  <p>
+    Open the <code>.dmg</code> in <code>release/</code>. Drag <strong>Workmat</strong> to{' '}
+    <strong>Applications</strong>. Eject the disk image and open Workmat from Applications.
+  </p>
+  <h3 id="windows">
+    <Icon name="windows-logo" /> Windows x64
+  </h3>
+  <pre><code>npm run package:windows</code></pre>
+  <p>
+    In <code>release/</code>, run <code>Workmat-Setup-{version}-x64.exe</code>. Follow the prompts and open
+    Workmat from the Start menu.
+  </p>
+  <p>
+    After installation on either platform, you can remove the source folder.{' '}
+    <a href="#review">Try your first review</a> without an agent.
+  </p>
+
+  <h2 id="source">Run from source</h2>
+  <p>
+    For development, complete the <a href="#setup">source setup</a> once. Skip the packaging commands. Run
+    this command in the project folder each time you want to test your changes.
+  </p>
+  <pre><code>npm start</code></pre>
+  <p>
+    <code>npm start</code> runs <code>npm run build</code> and opens Workmat in Electron. The build command
+    alone writes the app files to <code>dist/</code>. Neither command creates an installer or updates the
+    installed app.
+  </p>
+  <p>
+    The installed app and the development copy use the same library by default.{' '}
+    <a href={github + '/blob/main/CONTRIBUTING.md#keep-development-separate'}>Use a separate test library</a>{' '}
+    to keep your projects out of development tests.
+  </p>
+
+  <h2 id="update">Update Workmat</h2>
+  <p>
+    Quit Workmat and close connected clients. To build an update, extract a fresh{' '}
+    <a href={sourceZip}>source ZIP</a> into a new folder or run <code>git pull --ff-only</code> in your Git
+    checkout. Run <code>npm ci</code> in the updated folder.
+  </p>
+  <ul>
+    <li>
+      <strong>Installed app.</strong> Repeat the <a href="#macos">Mac</a> or <a href="#windows">Windows</a>{' '}
+      packaging steps and replace the old app.
+    </li>
+    <li>
+      <strong>Development copy.</strong> Run <code>npm start</code> in the updated folder.
+    </li>
+  </ul>
+  <p>
+    Open the updated app once to refresh the command that agents use to start Workmat. Then restart your
+    clients.
+  </p>
+
   <h2 id="review">Review a prototype</h2>
   <p>
-    Select <strong>Load example projects</strong> and open <strong>Roam website</strong>. You can try this
-    example without an agent.
+    Select <strong>Load example projects</strong> and open <strong>Roam website</strong>. If your library
+    already has projects, use <strong>Settings → General → Load examples</strong>.
   </p>
   <ol>
     <li>
       Press <kbd>0</kbd> to fit both pages on the canvas. Hold <kbd>Space</kbd> and drag to move the canvas.
     </li>
     <li>
-      Press <kbd>V</kbd> to interact with the page. Open the Destinations menu.
+      Press <kbd>V</kbd> to interact with the desktop page. Open the Destinations menu or scroll down to the
+      trip cards.
     </li>
     <li>
-      Press <kbd>C</kbd> and drag around the mobile headline. Ask the agent to change the headline to
-      “Find your next trail.” Submit the comment.
+      Press <kbd>C</kbd> and drag around the mobile headline. Enter “Change this headline to Find your next
+      trail.” Select <strong>Comment</strong>. For a single point, click instead of dragging.
+    </li>
+    <li>
+      Open <strong>Comments</strong> or select a numbered pin to read the thread. Workmat saves the revision
+      and the area you marked.
     </li>
   </ol>
+  <p>
+    A canvas can contain live HTML mockups, images, text, and video. On a video, press <kbd>C</kbd> to pause
+    and mark the frame. Select the comment later to return to that time.
+  </p>
+
+  <h2 id="plugins">Use plugins</h2>
+  <p>
+    Plugins add actions to the canvas. Open <strong>Roam website</strong> and select <strong>Plugins</strong>{' '}
+    beside <strong>Comments</strong>. Both included plugins are off by default. You can use either one without
+    an agent.
+  </p>
+  <h3 id="ready-to-ship">Check a page with Ready to ship</h3>
+  <ol>
+    <li>
+      Choose <strong>Home · Mobile</strong> in the frame list at the top of the sidebar.
+    </li>
+    <li>
+      Turn on <strong>Ready to ship</strong> and select <strong>Check page</strong>.
+    </li>
+    <li>
+      Review the results for text contrast, missing alt text, overflow, and placeholder text. Select a problem
+      in the list to see its location on the page.
+    </li>
+  </ol>
+  <a class="screenshot" href={check.src}>
+    <Image
+      src={check}
+      width={1360}
+      alt="Ready to ship shows four passed checks for Home · Mobile in the Plugins sidebar."
+    />
+  </a>
+  <p>
+    Select <strong>Run when the selected page changes</strong> to repeat the checks after edits. Automatic
+    checks only read the page. If you see a message that the page has changed since the last check, select{' '}
+    <strong>Check page</strong> again.
+  </p>
+  <h3 id="screen-sizes">Compare layouts with Screen sizes</h3>
+  <ol>
+    <li>
+      Choose <strong>Home · Desktop</strong> and turn on <strong>Screen sizes</strong>.
+    </li>
+    <li>
+      Enter <code>390, 768, 1024</code> in <strong>Widths in px</strong>. Select <strong>Make sizes</strong>.
+    </li>
+    <li>
+      Select <strong>Show on canvas</strong>. Compare the three copies below the original frames. Look for
+      text that wraps or controls that extend past the edge of a page.
+    </li>
+  </ol>
+  <a class="screenshot" href={sizes.src}>
+    <Image
+      src={sizes}
+      width={1360}
+      alt="Screen sizes adds three copies of the Roam desktop page at 390, 768, and 1024 pixels."
+    />
+  </a>
+  <p>
+    Each copy is a separate HTML frame. The plugin skips widths it already created. To refresh those copies
+    after an edit, select the original frame, check <strong>Update existing copies</strong>, and run{' '}
+    <strong>Make sizes</strong> again. This replaces the HTML in the copies.
+  </p>
+  <h3 id="custom-plugins">Add or share a plugin</h3>
+  <p>
+    To share a plugin, expand it and select <strong>Save a copy</strong>. To import a JavaScript file, select{' '}
+    <strong>+</strong> (<strong>Add a plugin file</strong>) in the Plugins sidebar.
+  </p>
+  <p>
+    You can also ask a <a href="#connect">connected agent</a> with <strong>Edit projects</strong> access to
+    make a plugin. For example, send this request.
+  </p>
+  <blockquote>
+    Make a Workmat plugin that lists the headings on the selected HTML page in reading order. Request read
+    access only. Test the draft on a copy of Home · Mobile and show me the results.
+  </blockquote>
+  <p>
+    A new plugin starts off. Check the requested access and select <strong>View code</strong>. If you approve
+    the plugin, select <strong>Turn on</strong>. Only you can do this. When an update arrives, the current
+    version stays active until you select <strong>Accept update</strong>.
+  </p>
+  <p>
+    Agents can run enabled actions within their existing project permissions. Turning a plugin off also stops
+    agents from running it. See the <a href={reference + '#plugins'}>plugin reference</a> for a working
+    example, the file format, and draft tests.
+  </p>
+
   <h2 id="connect">Connect an agent</h2>
   <ol>
     <li>
@@ -89,38 +260,95 @@ npm start`}</code></pre>
       prompted.
     </li>
   </ol>
-  <Image
-    src={connection}
-    width={1400}
-    alt="Workmat connection settings for Codex, with project and design system permissions."
-  />
+  <a class="screenshot" href={connection.src}>
+    <Image
+      src={connection}
+      width={1400}
+      alt="Workmat connection settings for Codex, with project and design system permissions."
+    />
+  </a>
   <p>
     Workmat stores your library on your computer. An agent can send content to its provider. Give each
     connection only the access it needs. Keep the connection details private.
   </p>
+  <p>
+    If the agent cannot find Roam, check the project scope in <strong>Agent access</strong>. If you moved the
+    app, open it once and restart the client. See the{' '}
+    <a href={reference + '#stable-command'}>launcher instructions</a> to repair the command.
+  </p>
+
   <h2 id="revise">Request a change</h2>
-  <p>Send this prompt to your connected agent.</p>
+  <p>
+    After you <a href="#ready-to-ship">enable Ready to ship</a>, send this prompt to your agent.
+  </p>
   <blockquote>
-    Open the Roam website project in Workmat. Read my comment on the mobile headline. Update the mobile page,
-    render it, and check that the headline fits on two lines. Then resolve the comment.
+    Open Roam website in Workmat. Read my comment on the mobile headline. Update Home · Mobile and render it.
+    Check that the headline fits on two lines. Run Ready to ship and report any problems. Resolve my comment
+    when the headline fits.
   </blockquote>
   <p>
-    Open the revision menu to compare the result with the previous version. Select a comment pin to read the
-    thread.
+    Open the <strong>Revision</strong> menu and select <strong>Compare</strong> beside an earlier revision.
+    Use <strong>Switch to revision</strong> to alternate between the two versions. Select{' '}
+    <strong>Back to latest</strong> to finish.
   </p>
+
   <h2 id="systems">Use a design system</h2>
   <p>
-    Open <strong>Design systems → Roam</strong> to inspect the tokens, fonts, images, and components. Ask your
-    agent to read the system README and use its button component. Pin the system version if you want to keep
-    the same styles after an update.
-  </p>
-  <h2 id="export">Export your work</h2>
-  <p>
-    Right-click a project and select <strong>Export</strong>. Choose a PNG for a snapshot or a PDF for a slide
-    deck. To keep a project editable, export a <code>.workmat</code> file. Choose whether to include history
-    and feedback.
+    In the sidebar, open <strong>Design systems → Roam</strong>. The README explains how to use the colors and
+    typography. Select a color in <strong>Tokens</strong> to copy its CSS variable.
   </p>
   <p>
-    See the <a href={reference}>MCP reference</a> for the complete tool list and connection options.
+    Open <strong>Components</strong> and find <strong>Button</strong>. Change the label in{' '}
+    <strong>Properties</strong> and select <strong>Copy HTML</strong> to reuse the button. For a system you
+    import, review the component code before you enable <strong>Live previews</strong>.
+  </p>
+  <p>
+    A project uses a specific version of its design system. Publishing a new version leaves existing projects
+    unchanged. Ask your agent to compare the versions and link the one you want to use. See the{' '}
+    <a href={reference + '#brand-files'}>design system reference</a>.
+  </p>
+
+  <h2 id="export">Export and back up</h2>
+  <p>
+    Right-click a project and select <strong>Export</strong>. Choose a format and select{' '}
+    <strong>Save file</strong>.
+  </p>
+  <ul>
+    <li>
+      <strong>.workmat</strong> saves an editable project with its assets and linked design system. You can
+      include earlier revisions, comments, and saved comment captures. Use <strong>Import file</strong> to
+      open a copy.
+    </li>
+    <li>
+      <strong>PNG</strong> saves one frame or the whole canvas at 1× or 2×.
+    </li>
+    <li>
+      <strong>PDF</strong> saves one page per slide. This option appears for slide decks.
+    </li>
+  </ul>
+  <p>
+    <strong>Settings → Storage → Back up database</strong> saves the database only. For a full backup, find
+    the library folder in <strong>Storage</strong>, quit Workmat and its connected clients, and copy the
+    entire folder, including the assets. See{' '}
+    <a href={github + '/blob/main/docs/FORMAT.md#storage-and-recovery'}>storage and recovery</a>.
   </p>
 </Guide>
+<style>
+  .screenshot {
+    display: block;
+    cursor: zoom-in;
+  }
+  h3 :global(.icon) {
+    vertical-align: -0.12em;
+  }
+  .installers {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .installers > a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+</style>

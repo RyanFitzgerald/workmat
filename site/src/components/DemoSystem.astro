@@ -1,0 +1,209 @@
+---
+import tokens from '../../../resources/systems/roam/tokens.json'
+import system from '../../../resources/systems/roam/system.json'
+import { Content as Readme } from '../../../resources/systems/roam/README.md'
+import summit from '../../../resources/systems/roam/summit.svg?url'
+import arrow from '../../../resources/systems/roam/arrow-up-right.svg?url'
+import pin from '../../../resources/systems/roam/map-pin.svg?url'
+import Icon from './Icon.astro'
+const groupTitles: Record<string, string> = { color: 'Color', spacing: 'Spacing', radius: 'Corner radius' }
+---
+
+<div id="design" hidden>
+  <div class="tabbar">
+    {['README', 'Tokens', 'Fonts', 'Components', 'Assets'].map((tab) => (
+      <button data-tab={tab}>{tab}</button>
+    ))}
+  </div>
+  <div class="content">
+    <div data-panel="README" hidden>
+      <Readme />
+    </div>
+    <div data-panel="Tokens">
+      <strong>Tokens</strong>
+      {Object.entries(tokens).map(([group, values]) => (
+        <div>
+          <h4>{groupTitles[group]}</h4>
+          <div class="list">
+            {Object.entries(values).map(([name, value]) => (
+              <div class="token">
+                <i class={group} style={{ '--sample': value }}></i>
+                <div>
+                  --{name}
+                  <small>{value}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+    <div data-panel="Components" hidden>
+      <strong>Components</strong>
+      <h4>
+        Button <code>Roam.button</code>
+      </h4>
+      <div class="example">
+        <span>
+          Explore trips <Icon name="arrow-up-right" />
+        </span>
+      </div>
+      <h4>
+        Search <code>Roam.search</code>
+      </h4>
+      <div class="example">
+        <div>
+          <Icon name="magnifying-glass" /> Search destinations
+        </div>
+      </div>
+    </div>
+    <div data-panel="Fonts" hidden>
+      <strong>Fonts</strong>
+      <h4>
+        Inter <code>100 – 900</code>
+      </h4>
+      <div class="example type">Beyond the ordinary.</div>
+    </div>
+    <div data-panel="Assets" hidden>
+      <strong>Assets</strong>
+      <div class="list">
+        {system.assets.map((asset, i) => (
+          <div>
+            <h4>{asset.label}</h4>
+            <div class:list={['example', { dark: !i }]}>
+              <img src={[summit, arrow, pin][i]} alt="" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+  #design {
+    position: absolute;
+    inset: 0;
+    background: white;
+    color: var(--ink);
+  }
+  .tabbar {
+    display: flex;
+    border-bottom: 1px solid var(--line);
+    padding-inline: 3%;
+    gap: 4%;
+    font-size: clamp(10px, 1.25vw, 14px);
+  }
+  .tabbar button {
+    padding: 15px 0;
+    border-bottom: 2px solid transparent;
+  }
+  .tabbar button[aria-pressed='true'] {
+    border-color: var(--pine);
+  }
+  .content {
+    padding: 4%;
+    height: calc(100% - 50px);
+    overflow: auto;
+  }
+  strong {
+    font-size: 24px;
+    letter-spacing: -0.05em;
+  }
+  h4 {
+    font-size: 16px;
+    margin: 24px 0 12px;
+    font-weight: 600;
+  }
+  .content :global(h1) {
+    font-size: 24px;
+  }
+  .content :global(h2) {
+    font-size: 18px;
+    margin: 18px 0 6px;
+  }
+  .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 46%), 1fr));
+    gap: 10px;
+  }
+  .token,
+  .example {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .token,
+  code {
+    font: clamp(10px, 1.1vw, 13px) var(--mono);
+  }
+  small,
+  code {
+    color: var(--slate);
+  }
+  small {
+    display: block;
+    margin-top: 4px;
+  }
+  i {
+    width: clamp(24px, 3.6vw, 52px);
+    height: clamp(24px, 3.6vw, 52px);
+    border-radius: 6px;
+    background: var(--sample);
+    box-shadow: inset 0 0 0 1px #0001;
+  }
+  .spacing {
+    height: var(--sample);
+    background: #007653;
+  }
+  .radius {
+    border-radius: var(--sample);
+    background: #eef1e6;
+  }
+  .example {
+    background: radial-gradient(#ccd7cf 1px, transparent 1px) center / 16px 16px;
+    justify-content: center;
+    min-height: 114px;
+  }
+  .example span,
+  .example div {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    background: #efff99;
+    border-radius: 32px;
+    padding: 16px 24px;
+    font-weight: 600;
+    font-size: 16px;
+  }
+  .example div {
+    background: white;
+    color: var(--slate);
+    font-weight: 430;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .example img {
+    width: 52px;
+  }
+  .dark {
+    background: #1b211a;
+  }
+  .type {
+    font-size: clamp(32px, 5vw, 72px);
+    font-weight: 620;
+    letter-spacing: -0.065em;
+  }
+  @media (max-width: 600px) {
+    .token {
+      padding: 7px;
+      gap: 5px;
+    }
+    .tabbar {
+      justify-content: space-between;
+      gap: 0;
+    }
+  }
+</style>

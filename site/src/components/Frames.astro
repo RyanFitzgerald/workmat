@@ -1,0 +1,229 @@
+---
+import { Image } from 'astro:assets'
+import Icon from './Icon.astro'
+import mountain from '../../../resources/systems/roam/summit.svg?url'
+import sunset from '../../../resources/assets/sunset.jpg'
+import summit from '../../../resources/assets/summit.jpg'
+import clouds from '../../../resources/assets/clouds.jpg'
+import ridge from '../../../resources/assets/ridge.jpg'
+
+const posters = [
+  [sunset, 'Move early.'],
+  [summit, 'Stay late.'],
+  [clouds, 'Get lost.'],
+] as const
+---
+
+{posters.map(([photo, line], i) => (
+  <div class="frame social">
+    <div class="label">
+      <Icon name="image" /> Social 0{i + 1} <small>640 × 800</small>
+    </div>
+    <div class="page" aria-hidden="true">
+      <div class="art">
+        <Image src={photo} width={900} alt="" loading="eager" fetchpriority="low" />
+        <b>
+          <img src={mountain} alt="" />
+          Roam
+        </b>
+        <strong>{line}</strong>
+        <small>The alpine series / 0{i + 1}</small>
+      </div>
+    </div>
+  </div>
+))}
+<div class="frame video">
+  <div class="label">
+    <Icon name="film-strip" /> Trailer <small>1920 × 1080</small>
+  </div>
+  <div class="page" aria-hidden="true">
+    <div class="art">
+      <Image src={ridge} width={1000} alt="" loading="eager" fetchpriority="low" />
+      <div class="controls">
+        <Icon name="pause" fill />
+        <i></i>
+        <span>0:45</span>
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+  /* Percentages are relative to the first two frames, which fill the canvas at 100%. */
+  .frame {
+    position: absolute;
+    top: calc(100% + 15cqw);
+    width: 32.85%;
+  }
+  .social:nth-child(3) {
+    top: 0;
+    left: 107%;
+    width: 44.3%;
+  }
+  .social:nth-child(4) {
+    left: 79.3%;
+  }
+  .social:nth-child(5) {
+    left: 118.45%;
+  }
+  .video {
+    left: 0;
+    width: 73%;
+  }
+  .label {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    margin-bottom: 0.75em;
+    color: #384b44;
+    font-weight: 520;
+    font-size: 1.14cqw;
+    white-space: nowrap;
+  }
+  .label :global(.icon) {
+    font-size: 1.22em;
+  }
+  .label small {
+    font: 0.86em var(--mono);
+    margin-left: 0.6em;
+    color: #63716b;
+  }
+  .page {
+    position: relative;
+    container-type: inline-size;
+    aspect-ratio: 640/800;
+  }
+  .video .page {
+    aspect-ratio: 16/9;
+  }
+  .art {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    isolation: isolate;
+    padding: 6.5cqw 7cqw;
+    color: white;
+    border-radius: 5px;
+    background: var(--ink);
+    box-shadow: 0 2px 7px #13271916;
+  }
+  .art > img {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.75);
+  }
+  b {
+    display: flex;
+    align-items: center;
+    gap: 1.3cqw;
+    font-size: 5.8cqw;
+    letter-spacing: -0.068em;
+  }
+  b img {
+    width: 7cqw;
+  }
+  strong {
+    display: block;
+    width: min-content;
+    margin-top: 9cqw;
+    font-size: 18.5cqw;
+    font-weight: 600;
+    line-height: 0.96;
+    letter-spacing: -0.065em;
+  }
+  .art > small {
+    position: absolute;
+    bottom: 6.5cqw;
+    font: 2.7cqw var(--mono);
+  }
+  .controls {
+    position: absolute;
+    inset: auto 3cqw 3cqw;
+    display: flex;
+    align-items: center;
+    gap: 1.6cqw;
+    font: 1.7cqw var(--mono);
+  }
+  .controls :global(.icon) {
+    font-size: 2.6cqw;
+  }
+  i {
+    flex: 1;
+    height: 0.5cqw;
+    border-radius: 1cqw;
+    overflow: hidden;
+    background: #fff5;
+  }
+  i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: white;
+    transform: scaleX(0.3);
+    transform-origin: left;
+    animation: progress 45s linear infinite;
+  }
+  .video .art > img {
+    animation: drift 45s ease-in-out infinite;
+  }
+  :global(figure:has(#motion.paused)) i::before,
+  :global(figure:has(#motion.paused)) .video .art > img {
+    animation-play-state: paused;
+  }
+  @keyframes progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  @keyframes drift {
+    50% {
+      transform: scale(1.35) translate(-4%, 3%);
+    }
+  }
+
+  /* The tour draws the first poster: Codex drags out a frame, then the art fills it. */
+  .social:nth-child(3) .page::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: calc(var(--draw, 0) * 100%);
+    height: calc(var(--draw, 0) * 100%);
+    border: 1px solid #505de0;
+    background: #505de01a;
+    opacity: 0;
+  }
+  .social:nth-child(3) .art {
+    transition:
+      opacity 0.5s,
+      clip-path 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+    clip-path: inset(0);
+  }
+  .social:nth-child(3) .label {
+    transition: opacity 0.4s;
+  }
+  :global(.touring:not(.filled)) .social:nth-child(3) .page::before {
+    opacity: 1;
+  }
+  :global(.touring:not(.filled)) .social:nth-child(3) .art {
+    opacity: 0;
+    clip-path: inset(0 0 100%);
+  }
+  :global(.touring:not(.filled)) .social:nth-child(3) .label {
+    opacity: 0;
+  }
+  @media (max-width: 650px) {
+    .label {
+      font-size: 11px;
+    }
+    .label small {
+      display: none;
+    }
+  }
+</style>

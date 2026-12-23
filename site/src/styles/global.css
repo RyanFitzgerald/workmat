@@ -14,7 +14,8 @@
   --pine: #007653;
   --slate: #55635f;
   --line: #dce2dd;
-  --paper: #fbfcf9;
+  --paper: #f7faf6;
+  --footer: #eaf2ec;
   --mono: 'DM Mono', monospace;
   color: var(--ink);
   background: var(--paper);
@@ -110,7 +111,6 @@ a[aria-current] {
   top: 0;
 }
 header,
-footer,
 nav,
 .github,
 .button,
@@ -118,12 +118,9 @@ nav,
   display: flex;
   align-items: center;
 }
-header,
-footer {
-  justify-content: space-between;
-}
 header {
-  height: 84px;
+  justify-content: space-between;
+  height: 76px;
 }
 nav {
   gap: 34px;
@@ -135,7 +132,7 @@ nav {
   border: 1px solid #d3dad5;
   background: white;
   box-shadow: 0 2px 3px #152d2010;
-  border-radius: 10px;
+  border-radius: 8px;
   transition:
     background 0.2s,
     transform 0.2s,
@@ -150,7 +147,7 @@ nav {
 }
 .button {
   padding: 0 22px;
-  height: 54px;
+  height: 49px;
   justify-content: center;
   gap: 10px;
   font-weight: 570;
@@ -167,8 +164,8 @@ nav {
 .primary,
 .primary:hover {
   color: white;
-  background: var(--pine);
-  border-color: #006948;
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .primary:hover {
   background: #006245;
@@ -183,13 +180,51 @@ nav {
   text-decoration: underline;
 }
 footer {
-  padding-block: 36px;
-  border-top: 1px solid var(--line);
+  background: var(--footer);
   color: var(--slate);
+  padding: 42px 0 70px;
+  font-size: 14px;
+}
+footer .wrap {
+  display: grid;
+  grid-template-columns: 2.1fr 1fr 1fr auto;
+  align-items: start;
+  gap: 32px;
+}
+footer .identity a {
+  display: block;
+  width: fit-content;
+}
+footer p {
+  max-width: 25ch;
+  margin-top: 16px;
+  font-size: 16px;
 }
 footer nav {
-  font-size: 14px;
-  gap: 24px;
+  flex-direction: column;
+  align-items: start;
+  font-size: inherit;
+  gap: 14px;
+  font-weight: 480;
+}
+footer strong {
+  font-weight: 620;
+  margin-bottom: 5px;
+  color: var(--ink);
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.to-top {
+  gap: 9px;
+  font-weight: 540;
+  color: var(--ink);
+}
+.to-top .icon {
+  color: var(--pine);
+  font-size: 18px;
 }
 @media (max-width: 760px) {
   nav {
@@ -201,13 +236,25 @@ footer nav {
     height: auto;
   }
   footer {
-    flex-direction: column;
-    gap: 26px;
+    padding: 26px 0 48px;
   }
-  footer nav {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 18px;
+  footer .wrap {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px 16px;
+  }
+  footer .identity {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+  footer .identity img {
+    width: 140px;
+    height: auto;
+  }
+  .to-top {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    margin-top: 2px;
   }
 }
 @media (max-width: 580px) {

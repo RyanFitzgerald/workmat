@@ -1,6 +1,6 @@
 # Contributing to Workmat
 
-Start with the [setup instructions](README.md#quick-start). Use a desktop session for the Electron tests. You can run the main test suite without a connected agent, API key, or signing certificate.
+[Get the source files](README.md#get-the-source-files) and [run Workmat from source](README.md#run-from-source). Use a desktop session for the Electron tests. You can run the main test suite without a connected agent, API key, or signing certificate.
 
 ## Make a change
 
