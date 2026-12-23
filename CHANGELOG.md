@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.9
+
+- **Plugins** add actions to Workmat. Open **Plugins** beside Comments to turn one on, run it on the selected frame and see the result. Agents can run the same actions with `plugin_call`.
+- Two plugins are included, both off. **Screen sizes** copies a page at 390, 768, 1024 and 1440 px. **Ready to ship** checks contrast, alt text, overflow and placeholder copy, and marks each problem on the page. It can run each time the page changes.
+- Ask your agent to make a plugin. It tests the plugin on a copy of your project. Nothing runs for real until you turn it on, and each update waits for your approval. A plugin is one `.js` file that you can share.
+- `inspect` accepts `text: true` to list each visible element that has its own text, with the box around the words.
+
 ## 0.1.8
 
 - Canvases can show video. Play, scrub, or step through it with the arrow keys. Agents add H.264 MP4 or MOV files and WebM files up to 64 MiB.
