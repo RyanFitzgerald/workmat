@@ -21,9 +21,11 @@ import { Tags } from './project-dialogs'
 import { LibraryActions, latestSystems } from './library-actions'
 import { DesignSystem } from './system'
 import { Canvas, type Controls } from './canvas'
+import { marksOf, Plugins, problems } from './plugins'
+import type { PluginRun, PluginState } from '../core/plugins'
 import type { Project } from '../core/store'
 import type { Ref, Scene, Thread } from '../core/contract'
-import { visible, anchor, type Placed } from '../core/geometry'
+import { visible, anchor, bounds, type Placed } from '../core/geometry'
 import './ui.css'
 import './systems.css'
 import './desktop.css'
@@ -279,11 +281,14 @@ function Home() {
     [revision, view] = useState<number>(),
     [history, revisions] = useState<any[]>([]),
     [comments, loadComments] = useState<Thread[]>([])
-  const [drawer, openDrawer] = useState(false),
+  const [drawer, openDrawer] = useState<'' | 'comments' | 'plugins'>(''),
     [focus, target] = useState<string>(),
     [slide, present] = useState(-1),
     [generation, refresh] = useState(0),
     [compare, compareWith] = useState<number>()
+  const [plugins, loadPlugins] = useState<PluginState[]>([]),
+    [openPlugin, setOpenPlugin] = useState<string>(),
+    [picked, pickFrame] = useState<string>()
   const [settingsEntry, setSettingsEntry] = useState<SettingsEntry>()
   const [linkTarget, setLinkTarget] = useState<{ projectId: string; revision?: number; itemId?: string }>()
   const [systemLink, setSystemLink] = useState({ serial: 0, components: false })
@@ -306,7 +311,7 @@ function Home() {
   const resetReview = () => {
     view(undefined)
     compareWith(undefined)
-    openDrawer(false)
+    openDrawer('')
     target(undefined)
     present(-1)
     revisions([])
@@ -353,6 +358,13 @@ function Home() {
     const data = await all('comment_list', { projectId: id })
     loadComments(data.items)
   }
+  const reloadPlugins = async () =>
+    loadPlugins(await local('plugins', key ? { projectId: key, revision: revision || p.revision } : {}))
+  const latestPlugins = useRef(reloadPlugins)
+  latestPlugins.current = reloadPlugins
+  useEffect(() => {
+    void reloadPlugins()
+  }, [key, revision, p?.revision])
   useEffect(() => {
     reload()
     return listen(async (event) => {
@@ -366,6 +378,10 @@ function Home() {
         return
       }
       if (event.kind === 'asset_put') return
+      if (event.kind === 'plugin_call' || event.kind === 'plugin_apply') {
+        if (event.kind === 'plugin_apply') tell('A plugin is waiting for your review.')
+        return latestPlugins.current()
+      }
       const versions = await reload()
       const link = event.link
       if (link?.projectId) {
@@ -374,7 +390,7 @@ function Home() {
         compareWith(undefined)
         target(undefined)
         present(-1)
-        openDrawer(false)
+        openDrawer('')
         setLinkTarget(link)
       } else if (link?.systemId) {
         const match = versions.find((v) => v.id === link.systemId && v.version === link.version)
@@ -450,7 +466,7 @@ function Home() {
           field.current?.blur()
         } else if (system) select(undefined)
         else if (drawer) {
-          openDrawer(false)
+          openDrawer('')
           target(undefined)
         }
       }
@@ -466,6 +482,28 @@ function Home() {
     }
   })
   const items = useMemo(() => (scene ? visible(scene) : []), [scene])
+  const frames = items.filter((i) => i.kind !== 'text')
+  const frame =
+    frames.find((i) => i.id === picked) ||
+    frames.find((i) => i.kind === 'html') ||
+    (frames[0] as Placed | undefined)
+  // Checks the user set to run automatically. They look at the latest revision only and cannot edit.
+  const seen = useRef('')
+  const paint = frame && scene && !revision ? (frame as Placed & { paint?: string }).paint : undefined
+  useEffect(() => {
+    if (!frame || !paint || scene?.projectId !== key) return
+    const before = seen.current,
+      target = key + '/' + frame.id + '/'
+    seen.current = target + paint
+    if (!before.startsWith(target) || before === seen.current) return
+    for (const plugin of plugins.filter((p) => p.on))
+      for (const action of plugin.auto)
+        void local('pluginCheck', { projectId: key, itemId: frame.id, pluginId: plugin.id, action }).then(
+          (run: PluginRun) => {
+            if (problems(run).length && drawer !== 'plugins') tell(plugin.manifest.name + ': ' + run.message)
+          },
+        )
+  }, [key, frame?.id, paint])
   useEffect(() => {
     if (prefs) void local('ready')
   }, [!!prefs])
@@ -498,7 +536,7 @@ function Home() {
   const matches = latest.filter((s) => words.every((q) => s.name.toLowerCase().includes(q)))
   const linked = systems.find((s) => s.digest === scene?.system?.digest)
   const choose = (t: Thread) => {
-    openDrawer(true)
+    openDrawer('comments')
     target(t.id)
     requestAnimationFrame(() => requestAnimationFrame(() => canvas.current?.show(t)))
   }
@@ -678,13 +716,29 @@ function Home() {
                   className="quiet"
                   title="Comments"
                   onClick={() => {
-                    openDrawer(!drawer)
+                    openDrawer(drawer === 'comments' ? '' : 'comments')
                     target(undefined)
                   }}
                 >
                   <Icon name="chat-circle-text" />
                   <span>Comments</span>
                   <b id="count">{comments.filter((t) => !t.done).length}</b>
+                </button>
+                <button
+                  id="plugins"
+                  className={'quiet ' + (drawer === 'plugins' ? 'active' : '')}
+                  title="Plugins"
+                  aria-expanded={drawer === 'plugins'}
+                  onClick={() => {
+                    openDrawer(drawer === 'plugins' ? '' : 'plugins')
+                    target(undefined)
+                  }}
+                >
+                  <Icon name="squares-four" />
+                  <span>Plugins</span>
+                  {plugins.some((p) => p.review) && (
+                    <b title="Waiting for your review">{plugins.filter((p) => p.review).length}</b>
+                  )}
                 </button>
                 <div className="divide" />
                 <LibraryActions item={{ ...p, revision: rev }} />
@@ -696,6 +750,11 @@ function Home() {
                   selection={{ projectId: key, revision: rev }}
                   {...{ items, scene, comments, choose, focus, slide, present, generation }}
                   hidden={!!system || !!settingsEntry}
+                  {...(drawer === 'plugins' && {
+                    marks: marksOf(plugins.find((p) => p.id === openPlugin)),
+                    chosen: frame?.id,
+                    pick: pickFrame,
+                  })}
                 />
                 {(revision || compare) && (
                   <div className="compare">
@@ -714,12 +773,42 @@ function Home() {
                     </button>
                   </div>
                 )}
-                {drawer && (
+                {drawer === 'plugins' && (
+                  <Plugins
+                    key={key}
+                    {...{ plugins, frame, frames }}
+                    open={openPlugin}
+                    setOpen={setOpenPlugin}
+                    pick={pickFrame}
+                    selection={{ projectId: key, revision: rev }}
+                    reload={reloadPlugins}
+                    show={(ids, area) => {
+                      const found = items.filter((i) => ids.includes(i.id))
+                      if (!found.length) return
+                      const [x, y, w, h] = found[0].world,
+                        [vw, vh] = found[0].viewport || [w, h]
+                      // Leave room around a marked area so its surroundings stay visible.
+                      const near = area && [area[0] - 240, area[1] - 160, area[2] + 480, area[3] + 320]
+                      canvas.current?.focus(
+                        near
+                          ? [
+                              x + (near[0] * w) / vw,
+                              y + (near[1] * h) / vh,
+                              (near[2] * w) / vw,
+                              (near[3] * h) / vh,
+                            ]
+                          : bounds(found.map((i) => i.world)),
+                      )
+                    }}
+                    close={() => openDrawer('')}
+                  />
+                )}
+                {drawer === 'comments' && (
                   <Drawer
                     {...{ comments, items, focus, choose }}
                     projectId={key}
                     close={() => {
-                      openDrawer(false)
+                      openDrawer('')
                       target(undefined)
                     }}
                   />

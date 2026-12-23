@@ -133,6 +133,7 @@ export class Store {
   CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,data TEXT);
   CREATE TABLE IF NOT EXISTS assets(id TEXT,scope TEXT,name TEXT,mime TEXT,size INTEGER,PRIMARY KEY(id,scope));
   CREATE TABLE IF NOT EXISTS receipts(client TEXT,id TEXT,hash TEXT,data TEXT,PRIMARY KEY(client,id));
+  CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY,digest TEXT,actor TEXT,client TEXT,updated INTEGER);
   CREATE TABLE IF NOT EXISTS events(sequence INTEGER PRIMARY KEY,kind TEXT,subject TEXT,actor TEXT,created INTEGER);
   PRAGMA user_version=1;`)
     if (samples && !this.one('SELECT 1 FROM systems LIMIT 1')) {

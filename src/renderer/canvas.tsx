@@ -12,6 +12,7 @@ import {
 import RBush from 'rbush'
 import type { Rect, Thread, Scene } from '../core/contract'
 import { bounds, anchor, contains, intersect, itemStyle, mediaStyle, type Placed } from '../core/geometry'
+import type { Mark } from './plugins'
 import { Btn, clock, Icon, local, Modal, Popup, tell, uid, type Selection } from './common'
 type Camera = { x: number; y: number; z: number }
 type Tool = 'pan' | 'cursor' | 'comment'
@@ -343,10 +344,28 @@ type Props = {
   present: (n: number) => void
   generation: number
   hidden: boolean
+  // Set while the Plugins sidebar is open.
+  marks?: Mark[]
+  chosen?: string
+  pick?: (id: string) => void
 }
 type Draft = { area: Rect; scroll?: number[]; time?: number; x: number; y: number; requestId: string }
 export const Canvas = forwardRef<Controls, Props>(function Canvas(
-  { selection, items, scene, comments, focus, choose, slide, present, generation, hidden },
+  {
+    selection,
+    items,
+    scene,
+    comments,
+    focus,
+    choose,
+    slide,
+    present,
+    generation,
+    hidden,
+    marks,
+    chosen,
+    pick,
+  },
   ref,
 ) {
   const shell = useRef<HTMLElement>(null),
@@ -397,17 +416,20 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
     [catalog, view, slide, items],
   )
   const visibleThreads = comments.filter((t) => !t.done || t.id === focus)
+  const onPage = (r: Rect, i: Placed, from: number[] = [0, 0]) => {
+    const scroll = scrolls.current.get(i.id) || [0, 0]
+    const [vw, vh] = i.viewport || i.world.slice(2)
+    r[0] += ((from[0] - scroll[0]) * i.world[2]) / vw
+    r[1] += ((from[1] - scroll[1]) * i.world[3]) / vh
+    if (!intersect([r[0], r[1], r[2] || 1, r[3] || 1], i.world).every((v, j) => j < 2 || v > 0)) return null
+    return r
+  }
   const located = (thread: Thread) => {
     const r = [...anchor(thread, items)] as Rect
     const i = items.find((v) => v.id === thread.itemId)
     if (!i) return r
     if (i.kind === 'video' && Math.abs((thread.time || 0) - (clips[i.id]?.time || 0)) > 0.25) return null
-    const scroll = scrolls.current.get(i.id) || [0, 0]
-    const [vw, vh] = i.viewport || i.world.slice(2)
-    r[0] += (((thread.scroll?.[0] || 0) - scroll[0]) * i.world[2]) / vw
-    r[1] += (((thread.scroll?.[1] || 0) - scroll[1]) * i.world[3]) / vh
-    if (!intersect([r[0], r[1], r[2] || 1, r[3] || 1], i.world).every((v, j) => j < 2 || v > 0)) return null
-    return r
+    return onPage(r, i, thread.scroll)
   }
   const arrange = (force = false) => {
     if (!world.current || !shell.current?.clientWidth) return
@@ -558,7 +580,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
         document.querySelector('dialog[open], .library-menu') ||
         (e.key === ' ' &&
           e.target instanceof HTMLButtonElement &&
-          !!e.target.closest('.library-row, .header-actions')) ||
+          !!e.target.closest('.library-row, .header-actions, #drawer')) ||
         (e.target instanceof HTMLElement &&
           e.target.closest('input:not([type=range]),textarea,select,[contenteditable]')) ||
         e.metaKey ||
@@ -658,7 +680,16 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
   }
   const up = async (e: Pointer) => {
     let r = drag(e)
+    const first = start.current
     start.current = undefined
+    // With the Plugins sidebar open, a click without a drag selects a frame.
+    if (pick && tool === 'pan' && first && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 5) {
+      const b = shell.current!.getBoundingClientRect(),
+        { x, y, z } = camera.current
+      const at: Rect = [(e.clientX - b.x - x) / z, (e.clientY - b.y - y) / z, 0, 0]
+      const hit = boards.filter((i) => i.kind !== 'text' && contains(i.masked || i.world, at)).at(-1)
+      if (hit) pick(hit.id)
+    }
     if (r) {
       const current = camera.current,
         b = shell.current!.getBoundingClientRect()
@@ -781,7 +812,10 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
                 key={i.id}
                 className={w < 180 ? 'tag short' : 'tag'}
                 style={{ left: x, top: y, maxWidth }}
-                onClick={() => center(i.world)}
+                onClick={() => {
+                  pick?.(i.id)
+                  center(i.world)
+                }}
               >
                 <Icon
                   name={
@@ -828,6 +862,32 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
                 <Transport key={i.id} i={i} clip={clips[i.id]} video={() => video(i.id)} />
               ),
           )}
+        {!presenting &&
+          boards.map((i) => {
+            const [left, top, width, height] = i.world
+            return (
+              i.id === chosen && (
+                <div key={i.id} className="chosenFrame" style={{ left, top, width, height }} />
+              )
+            )
+          })}
+        {!presenting &&
+          mode !== 'cursor' &&
+          marks?.map((m) => {
+            const i = boards.find((i) => i.id === m.itemId)
+            if (!i) return null
+            const [vw, vh] = i.viewport || i.world.slice(2),
+              [x, y, w, h] = i.world,
+              [a, b, c, d] = m.area
+            const at = onPage([x + (a * w) / vw, y + (b * h) / vh, (c * w) / vw, (d * h) / vh], i)
+            if (!at) return null
+            const [left, top, width, height] = intersect(at, i.masked || i.world)
+            return (
+              <div key={m.n} className="mark" title={m.title} style={{ left, top, width, height }}>
+                <span className="markNo">{m.n}</span>
+              </div>
+            )
+          })}
         {selectionBox && (
           <div
             className="selection"

@@ -43,6 +43,13 @@ Use the connected server's tool definitions. If the server is absent, say what y
 - For large pages, copy UTF-8 HTML files into the temporary `htmlInbox` from `workmat_info` if you have access to that folder. Use `htmlFile` with the filename only in each create or update operation. Keep the originals. If you cannot write to this folder, use inline `html`.
 - Send related edits in one `scene_apply` call. Include the base revision, a short change summary and a unique request ID. Retry an uncertain request with the same ID and identical arguments. On a conflict, read the diff before you submit a new change.
 
+## Use and make plugins
+
+- Check `plugin_list` first. Use an existing action if one fits. Run it with `plugin_call`.
+- Suggest a plugin when the user repeats the same steps. Create one only when they ask.
+- Call `plugin_guide` before you write one. Ask for the least access it needs.
+- Test it with `plugin_call` and `draft: true`. A test runs on a copy and saves nothing. Then ask the user to turn it on in the **Plugins** sidebar. You cannot turn it on yourself.
+
 ## Check the result
 
 - Request an overview and a 1× render of each changed area. Check text wrapping, contrast, cropping, overflow and missing assets. If the client cannot display images, use the measured bounds and state that limit.

@@ -1329,7 +1329,7 @@
     },
     {
       "name": "inspect",
-      "description": "Read computed styles, bounds, page overflow, blocked resources and stable DOM IDs for an HTML frame.",
+      "description": "Read computed styles, bounds, page overflow, blocked resources and stable DOM IDs for an HTML frame. Set text:true to list the visible elements that have their own text, with textBounds. Returns up to 250 elements, or 1000 with text, and the total.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -1355,6 +1355,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 180
+          },
+          "text": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1607,6 +1610,115 @@
         "required": [
           "base64"
         ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "plugin_guide",
+      "description": "Read before you write a Workmat plugin. Includes the file format, access, commands, limits and an example.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "plugin_list",
+      "description": "List the plugin actions you can call, with their inputs. Includes plugins you saved that the user has not turned on. Pass pluginId to read its source.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "pluginId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "plugin_call",
+      "description": "Run a plugin action on a project. Supply itemId for the frame. Returns a message, findings with areas in page pixels, and the changed item IDs. Use draft:true to test a version you saved. A test runs on a copy, saves nothing, and returns an image of the changes.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "pluginId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "input": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "draft": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "projectId",
+          "pluginId",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "plugin_apply",
+      "description": "Save a plugin file for the user to review. Call plugin_guide first. Supply source, or copy the file into workmat_info.htmlInbox and pass file (filename only). To change a plugin that exists, pass its digest from plugin_list as base. Only the user can turn a plugin on or accept an update.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 200000
+          },
+          "file": {
+            "type": "string",
+            "pattern": "^[\\w][\\w .-]{0,119}$"
+          },
+          "base": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
         "additionalProperties": false
       }
     }

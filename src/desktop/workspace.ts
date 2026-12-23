@@ -15,6 +15,7 @@ import { randomUUID, randomBytes } from 'node:crypto'
 import { check, rights, type Grant } from '../core/contract'
 import { atomic, json, hash } from '../core/files'
 import type { ClientInfo } from '../core/clients'
+import type { PluginPrefs } from '../core/service'
 import { Store } from '../core/store'
 
 export type Credential = Grant & {
@@ -34,6 +35,8 @@ type Settings = {
   launcher?: { digest: string; target: string; packaged: boolean }
   approved: string[]
   disabledStarters?: string[]
+  // The digest is the version the user accepted on this computer.
+  plugins?: PluginPrefs
   hosted: Record<string, string>
   port: number
 }

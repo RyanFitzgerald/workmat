@@ -34,7 +34,7 @@ The [starter archive](../examples/starter-ui.zip) uses the same format. The ZIP 
 
 ## Storage and recovery
 
-The default location is `~/Library/Application Support/Workmat/Library` on macOS or `%APPDATA%\Workmat\Library` on Windows. The profile stores `preferences.json`, including the library pointer, local approvals, hashed client keys and theme. The location selected in **Settings → Storage** contains the SQLite database, asset bytes, captured feedback, previews and database backups. The app uses SQLite write-ahead logging.
+The default location is `~/Library/Application Support/Workmat/Library` on macOS or `%APPDATA%\Workmat\Library` on Windows. The profile stores `preferences.json`, including the library pointer, local approvals, the plugins that are on, hashed client keys and theme. The location selected in **Settings → Storage** contains the SQLite database, asset bytes, plugin files, captured feedback, previews and database backups. The app uses SQLite write-ahead logging.
 
 **Change folder** copies to a staging directory, compares file hashes, opens the new database, runs its integrity check and then changes the pointer. Workmat keeps the old copy. If a removable drive is missing at launch, reconnect it or select an existing library directory containing `workmat.sqlite`.
 

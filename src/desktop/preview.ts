@@ -32,24 +32,54 @@ type Worker = {
   tile?: Rect
   scale: number
 }
-function inspection(selector?: string, elementId?: string) {
+function inspection(selector?: string, elementId?: string, text?: boolean) {
   const root = document.documentElement
-  const nodes = elementId
+  const own = (el: Element) =>
+    Array.from(el.childNodes).filter((n) => n.nodeType === 3 && n.nodeValue!.trim())
+  const found = elementId
     ? Array.from(document.querySelectorAll('[data-wm-id]')).filter(
         (n) => n.getAttribute('data-wm-id') === elementId,
       )
     : Array.from(
-        document.querySelectorAll(selector || '[data-wm-id],button,input,a,h1,h2,img,[data-wm-error]'),
+        document.querySelectorAll(
+          selector || (text ? 'body *' : '[data-wm-id],button,input,a,h1,h2,img,[data-wm-error]'),
+        ),
       )
-  const elements = nodes.slice(0, 250).map((el) => {
+  const nodes = text
+    ? found.filter(
+        (el) =>
+          !['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(el.tagName) &&
+          own(el).length &&
+          el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+      )
+    : found
+  // The box around the words themselves, not the whole block they sit in.
+  const textBounds = (el: Element) => {
+    const boxes = own(el).flatMap((n) => {
+      const range = document.createRange()
+      range.selectNodeContents(n)
+      return Array.from(range.getClientRects())
+    })
+    if (!boxes.length) return [0, 0, 0, 0]
+    const x = Math.min(...boxes.map((b) => b.left)),
+      y = Math.min(...boxes.map((b) => b.top))
+    return [x, y, Math.max(...boxes.map((b) => b.right)) - x, Math.max(...boxes.map((b) => b.bottom)) - y]
+  }
+  const elements = nodes.slice(0, text ? 1000 : 250).map((el) => {
     const r = el.getBoundingClientRect(),
       s = getComputedStyle(el)
     return {
       id: el.getAttribute('data-wm-id'),
       error: el.hasAttribute('data-wm-error') || undefined,
       tag: el.tagName.toLowerCase(),
-      text: el.textContent?.slice(0, 140),
+      text: (text
+        ? own(el)
+            .map((n) => n.nodeValue)
+            .join(' ')
+        : el.textContent
+      )?.slice(0, 140),
       bounds: [r.x, r.y, r.width, r.height],
+      textBounds: text ? textBounds(el) : undefined,
       overflow: el.scrollWidth > el.clientWidth + 1,
       style: {
         color: s.color,
@@ -72,6 +102,7 @@ function inspection(selector?: string, elementId?: string) {
       .filter((i) => !i.naturalWidth)
       .map((i) => i.getAttribute('src')?.slice(0, 150)),
     fonts: Array.from(document.fonts).map((f) => ({ family: f.family, status: f.status })),
+    total: nodes.length,
     elements,
   }
 }
@@ -352,7 +383,8 @@ export class Preview {
   async perform(tool: string, a: any, client: string) {
     const db = this.store(),
       key = a.projectId,
-      s = db.scene(key, a.revision)
+      // A plugin test supplies an unsaved scene.
+      s: Scene = a.scene ? structuredClone(a.scene) : db.scene(key, a.revision)
     if (tool === 'comment_context') {
       const ctx = a.ctx,
         c = ctx.thread
@@ -433,6 +465,8 @@ export class Preview {
               JSON.stringify(a.selector) +
               ',' +
               JSON.stringify(a.elementId) +
+              ',' +
+              (tool === 'inspect' && !!a.text) +
               ')',
           )
         if (tool === 'inspect') return { ...(await inspect()), warnings: w.doc.warnings }

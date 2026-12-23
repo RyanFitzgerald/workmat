@@ -10,7 +10,7 @@ const { PDFDocument } = require('pdf-lib')
     await page.locator('#systemTabs button[aria-current="true"]', { hasText: 'Components' }).waitFor()
     const [a, b] = await Promise.all([connect(0), connect(1)])
     const list = await a.api.listTools()
-    assert.equal(list.tools.length, 31)
+    assert.equal(list.tools.length, 35)
     assert.deepEqual(
       list.tools.map((t) => t.name),
       require('../docs/schemas/mcp-tools.json').tools.map((t) => t.name),

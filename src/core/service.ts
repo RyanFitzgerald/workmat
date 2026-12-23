@@ -5,24 +5,44 @@ import {
   check,
   failure,
   item,
+  tools,
   type Grant,
   type Args,
   type Tool,
   type Scene,
   type Item,
 } from './contract'
-import { place, overlaps } from './geometry'
+import { bounds, place, overlaps } from './geometry'
 import { Store, page, changed, unique, ref, checkSystemChange } from './store'
 import { hash, json, bytes, MAX } from './files'
 import { addStarter, starterFiles } from './starter'
 import { version } from '../../package.json'
-import { bundleApproved } from './components'
+import { bundleApproved, isRecord } from './components'
 import { HtmlInboxes } from './inbox'
 import { workmatLink } from './links'
 import { linkColors } from './link-colors'
 import { type System, buildSystem, exportSystem, importSystem, systemGuide } from './systems'
+import {
+  builtIns,
+  maxSource,
+  parsePlugin,
+  pluginGuide,
+  pluginInput,
+  pluginResult,
+  pluginTools,
+  type Plugin,
+  type PluginRun,
+  type PluginState,
+} from './plugins'
 
 export type Preview = (tool: string, args: any, client: string) => Promise<any>
+// Runs one action in the sandbox. Every command it sends comes back through tool.
+export type Runner = (
+  source: string,
+  payload: { action: string; [key: string]: unknown },
+  tool: (name: string, args: unknown) => Promise<any>,
+) => Promise<{ result: unknown; logs: string[] }>
+export type PluginPrefs = Record<string, { digest: string; on: boolean; auto: string[] }>
 const writes = new Set([
   'project_manage',
   'system_bind',
@@ -34,6 +54,7 @@ const writes = new Set([
   'comment_write',
   'project_import',
   'system_import',
+  'plugin_apply',
 ])
 export function allow(g: Grant, tool: Tool, a: any) {
   const need = (r: string) => check(g.rights.includes(r), 'This connection needs ' + r, 'FORBIDDEN')
@@ -64,6 +85,7 @@ export function allow(g: Grant, tool: Tool, a: any) {
     if (g.rights.includes('draft')) return
   }
   need('read')
+  if (tool === 'plugin_guide' || (tool === 'plugin_call' && a.draft)) need('write')
   if (tool === 'project_import' || (tool === 'project_manage' && ['create', 'duplicate'].includes(a.action)))
     check(!g.projects, 'Cannot create outside the project grant', 'FORBIDDEN')
   if (tool === 'comment_write') need('review')
@@ -116,14 +138,19 @@ export class Service {
   jobs = new Map<string, { client: string; projectId: string; status: string; result?: any }>()
   uploads = new Map<string, Buffer>()
   preview?: Preview
+  runner?: Runner
+  // The latest run of each action in a project. Kept until Workmat quits.
+  runs = new Map<string, PluginRun & { plugin: string; action: string; projectId: string }>()
   changed?: (kind: string, subject?: string) => void
   linkOrigin?: string
   busy = false
   constructor(
     public store: Store,
-    public componentPrefs: () => { approved: string[]; disabledStarters?: string[] } = () => ({
-      approved: [],
-    }),
+    public componentPrefs: () => {
+      approved: string[]
+      disabledStarters?: string[]
+      plugins?: PluginPrefs
+    } = () => ({ approved: [] }),
   ) {}
   componentRuntime(s: System) {
     if (!s.manifest.components) return 'none'
@@ -213,7 +240,7 @@ export class Service {
       case 'scene_read': {
         const p = db.getProject(key),
           revision = a.revision || p.revision
-        const { items, ...settings } = db.scene(key, revision)
+        const { items, ...settings } = (a.scene as Scene) || db.scene(key, revision)
         const rows = place({ items })
           .filter((i) => (!a.ids || a.ids.includes(i.id)) && (!a.region || overlaps(i.world, a.region)))
           .map(({ html, text, ...i }) => {
@@ -375,6 +402,31 @@ export class Service {
         }
         return this.preview(tool, payload, g.id)
       }
+      case 'plugin_guide':
+        return pluginGuide
+      case 'plugin_list': {
+        const items = this.plugins(g).filter((p) => !a.pluginId || p.id === a.pluginId)
+        check(!a.pluginId || items.length, 'Unknown plugin', 'NOT_FOUND')
+        return {
+          items: items.map(({ id, manifest, digest, on, builtIn, review }) => {
+            const { name, description, access, actions } = manifest
+            return {
+              id,
+              name,
+              description,
+              access,
+              on,
+              builtIn,
+              digest,
+              waiting: review && (review.update ? 'Update needs approval' : 'Needs approval'),
+              actions: Object.entries(actions).map(([action, spec]) => ({ action, ...spec })),
+              source: a.pluginId ? this.saved(id).source : undefined,
+            }
+          }),
+        }
+      }
+      case 'plugin_call':
+        return this.runPlugin(a, g)
       case 'job_get': {
         const job = this.jobs.get(a.jobId)
         check(job?.client === g.id && (!g.projects || g.projects.includes(job.projectId)), 'Unknown job')
@@ -383,6 +435,206 @@ export class Service {
           delete job.result
         }
         return { status: job.status, result: job.result }
+      }
+    }
+  }
+  private pluginRow(id: string) {
+    return this.store.one('SELECT * FROM plugins WHERE id=?', id)
+  }
+  private loadPlugin(digest: string): Plugin | undefined {
+    if (!this.store.blobs.has(digest)) return
+    const data = this.store.blobs.get(digest)
+    // The user accepted these exact bytes. Never run a file that changed on disk.
+    return hash(data) === digest ? parsePlugin(data.toString()) : undefined
+  }
+  // The latest version on this computer. The user may not have accepted it.
+  saved(id: string): Plugin {
+    const plugin =
+      builtIns.find((p) => p.manifest.id === id) || this.loadPlugin(this.pluginRow(id)?.digest || '')
+    check(plugin, 'Unknown plugin', 'NOT_FOUND')
+    return plugin
+  }
+  // The version that may run. A plugin that is off has none.
+  private accepted(id: string): Plugin | undefined {
+    const pref = this.componentPrefs().plugins?.[id]
+    if (!pref?.on) return
+    return builtIns.find((p) => p.manifest.id === id) || this.loadPlugin(pref.digest)
+  }
+  // An agent sees the plugins that are on and the ones it saved itself.
+  plugins(g: Grant, projectId?: string, revision?: number): PluginState[] {
+    const prefs = this.componentPrefs().plugins || {}
+    const rows = [
+      ...builtIns.map((p) => ({ id: p.manifest.id, digest: p.digest, actor: 'Workmat', client: '' })),
+      ...this.store.all('SELECT id,digest,actor,client FROM plugins ORDER BY updated DESC'),
+    ]
+    return rows.flatMap((row) => {
+      const saved = row.client === '' ? this.saved(row.id) : this.loadPlugin(row.digest)
+      if (!saved) return []
+      const builtIn = row.client === '',
+        live = this.accepted(row.id),
+        known = builtIn || prefs[row.id]?.digest === row.digest
+      if (g.id !== 'desktop' && !live && row.client !== g.id) return []
+      const runs = projectId
+        ? [...this.runs.values()].filter((r) => r.plugin === row.id && r.projectId === projectId)
+        : []
+      return {
+        id: row.id,
+        manifest: (live || saved).manifest,
+        digest: saved.digest,
+        builtIn,
+        on: !!live,
+        auto: (live && prefs[row.id]?.auto) || [],
+        by: row.actor,
+        review: known ? undefined : { manifest: saved.manifest, update: !!prefs[row.id]?.digest },
+        runs: Object.fromEntries(
+          runs.map(({ plugin: _plugin, action, projectId, ...run }) => {
+            const item = (r?: number) =>
+              hash(json(this.store.scene(projectId, r).items.find((i) => i.id === run.itemId) ?? null))
+            return [action, { ...run, stale: !!run.itemId && item(run.revision) !== item(revision) }]
+          }),
+        ),
+      }
+    })
+  }
+  // A run can do only what both the plugin and its caller may do, and only in this project.
+  // An automatic run cannot edit, so a page change never starts a loop.
+  async runPlugin(a: Args<'plugin_call'>, g: Grant, auto = false) {
+    const db = this.store
+    check(this.runner, 'Plugins are offline')
+    check(
+      !a.draft || this.plugins(g).some((p) => p.id === a.pluginId),
+      'Unknown plugin. Save it with plugin_apply first.',
+      'NOT_FOUND',
+    )
+    const plugin = a.draft ? this.saved(a.pluginId) : this.accepted(a.pluginId)
+    check(
+      plugin,
+      'This plugin is off or does not exist. The user can turn it on in the Plugins sidebar.',
+      'PLUGIN_OFF',
+    )
+    const { manifest, digest, source } = plugin
+    check(Object.hasOwn(manifest.actions, a.action), 'Unknown action ' + a.action)
+    const action = manifest.actions[a.action]
+    check(!auto || action.auto, 'This action cannot run automatically')
+    const project = db.getProject(a.projectId),
+      before = db.scene(a.projectId, a.revision)
+    let revision = a.revision || project.revision
+    const found = a.itemId ? place(before).find((i) => i.id === a.itemId) : undefined
+    check(found || !action.frame, a.itemId ? 'Unknown frame' : 'Supply itemId, the frame to run on')
+    check(found?.kind !== 'group', 'Choose a frame, not a group')
+    const input = pluginInput(action.input, a.input)
+    const access = new Set(auto ? ['read'] : ['read', ...manifest.access])
+    if (auto && manifest.access.includes('systemRead')) access.add('systemRead')
+    const pin = before.system
+    const grant: Grant = {
+      id: 'plugin-' + manifest.id + (a.draft ? '-test' : ''),
+      // The suffix stops a plugin from signing its edits as a person or an agent.
+      label: manifest.name + ' · plugin',
+      rights: g.rights.filter((r) => access.has(r)),
+      projects: [a.projectId],
+      systems: pin && (!g.systems || g.systems.includes(pin.id)) ? [pin.id] : [],
+    }
+    let scene = a.draft ? before : undefined,
+      calls = 0
+    const touched = new Set<string>()
+    const tool = async (name: string, args: unknown) => {
+      check(pluginTools.includes(name as Tool), 'Plugins cannot use ' + name, 'FORBIDDEN')
+      check(++calls <= 300, 'A run can use up to 300 commands')
+      check(isRecord(args), 'Pass an object to ' + name)
+      const need = {
+        scene_apply: 'write',
+        asset_put: 'write',
+        comment_write: 'review',
+        system_read: 'systemRead',
+      }
+      const right = (need as Record<string, string>)[name]
+      check(!right || access.has(right), 'Add "' + right + '" to access to use ' + name, 'FORBIDDEN')
+      check(
+        a.draft || this.accepted(a.pluginId)?.digest === digest,
+        'This plugin was turned off',
+        'PLUGIN_OFF',
+      )
+      const command = name as Tool,
+        fields = tools[command][1]
+      let next: Record<string, unknown> = { ...args }
+      if (command === 'system_read') {
+        check(pin, 'This project has no design system')
+        next = { file: args.file, systemId: pin.id, version: pin.version, digest: pin.digest }
+      } else next.projectId = a.projectId
+      if ('baseRevision' in fields)
+        Object.assign(next, {
+          baseRevision: revision,
+          requestId: randomUUID(),
+          summary: args.summary ?? action.title,
+        })
+      else if ('revision' in fields && command !== 'comment_list') next.revision ??= revision
+      if (!scene) {
+        const result = await this.call(command, next, grant)
+        if (command === 'scene_apply') {
+          revision = result.revision
+          for (const id of result.ids) touched.add(id)
+        }
+        return result
+      }
+      // A test works on a copy in memory. Nothing reaches the library.
+      const parsed = schemas[command].parse(next) as any
+      allow(grant, command, parsed)
+      check(command !== 'asset_put', 'A test cannot add files. Turn the plugin on to try this.')
+      if (command === 'comment_write') return { id: randomUUID(), ...parsed, done: false, replies: [] }
+      if (command !== 'scene_apply') return this.read(command, { ...parsed, scene }, grant)
+      const draft = structuredClone(scene)
+      apply(draft, parsed.operations, (file) => this.inboxes.html(grant.id, file))
+      const valid = db.validate(a.projectId, draft),
+        diff = changed(scene, valid)
+      scene = valid
+      for (const id of diff.ids) touched.add(id)
+      return { projectId: a.projectId, revision, ...diff }
+    }
+    const run: PluginRun = {
+      by: g.label,
+      auto: auto || undefined,
+      at: Date.now(),
+      itemId: a.itemId,
+      revision,
+      changed: [],
+    }
+    try {
+      const frame = found && {
+        ...found,
+        viewport: found.viewport || [Math.ceil(found.rect[2]), Math.ceil(found.rect[3])],
+      }
+      const { result, logs } = await this.runner(
+        source,
+        { action: a.action, frame, input, project: { id: project.id, name: project.name, revision } },
+        tool,
+      )
+      const output = pluginResult.safeParse(result)
+      check(output.success, 'Invalid result. ' + (output.error && failure(output.error).message))
+      Object.assign(run, output.data)
+      run.findings = run.findings?.map((f) => ({ ...f, itemId: f.itemId ?? a.itemId }))
+      run.changed = [...touched]
+      if (!scene) return { ...run, revision }
+      const areas = place(scene).filter((i) => touched.has(i.id) && !i.hidden && i.kind !== 'group')
+      const image =
+        areas.length && this.preview
+          ? await this.preview(
+              'render',
+              { projectId: a.projectId, scene, region: bounds(areas.map((i) => i.world)) },
+              grant.id,
+            )
+          : undefined
+      return { ...run, draft: true, saved: false, logs, png: image?.png }
+    } catch (e) {
+      run.error = failure(e).message
+      run.changed = [...touched]
+      throw e
+    } finally {
+      if (!a.draft) {
+        const slot = [a.pluginId, a.action, a.projectId].join('/')
+        // An older run can finish last. Keep the newer result.
+        if ((this.runs.get(slot)?.at ?? 0) <= run.at)
+          this.runs.set(slot, { ...run, plugin: a.pluginId, action: a.action, projectId: a.projectId })
+        this.changed?.('plugin_call', a.projectId)
       }
     }
   }
@@ -522,6 +774,33 @@ export class Service {
         const result = db.publish(s)
         db.run('DELETE FROM drafts WHERE id=?', s.id)
         return result
+      }
+      case 'plugin_apply': {
+        check((a.file === undefined) !== (a.source === undefined), 'Supply source or file, not both')
+        const source: string = a.source ?? this.inboxes.read(g.id, a.file, maxSource * 4).toString()
+        const { manifest, digest } = parsePlugin(source),
+          { id, name } = manifest
+        check(
+          !builtIns.some((p) => p.manifest.id === id),
+          'Workmat includes a plugin with this ID. Choose another.',
+        )
+        const old = this.pluginRow(id)
+        check(
+          !old || old.digest === digest || old.digest === a.base,
+          'This plugin exists. Pass its digest from plugin_list as base, or choose another ID.',
+          'REVISION_CONFLICT',
+        )
+        check(old || db.one('SELECT count(*) n FROM plugins').n < 200, 'Too many plugins')
+        db.blobs.put(Buffer.from(source))
+        db.run('INSERT OR REPLACE INTO plugins VALUES(?,?,?,?,?)', id, digest, g.label, g.id, Date.now())
+        const accepted = this.componentPrefs().plugins?.[id]
+        return {
+          id,
+          name,
+          digest,
+          on: !!accepted?.on && accepted.digest === digest,
+          next: 'Test it with plugin_call and draft:true. Then ask the user to review it in the Plugins sidebar.',
+        }
       }
       case 'project_import': {
         const copy = db.importProject(bytes(a.base64), g)

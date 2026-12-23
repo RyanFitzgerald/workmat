@@ -24,6 +24,7 @@ The [desktop workflow](../.github/workflows/desktop.yml) runs these checks on ma
 | `npm run test:settings` | Agent access, backups, and library moves |
 | `npm run test:library` | Export, Trash, restoration, and version pins |
 | `npm run test:components` | All 16 starter controls, script approval, keyboard use, and properties |
+| `npm run test:plugins` | Included plugins, review and updates, sandbox limits, marks, automatic checks, and sharing |
 | `npm run test:clients` | Optional discovery check with installed Codex and Claude Code clients |
 | `npm run test:benchmark` | Canvas timing, memory samples, and render checks |
 

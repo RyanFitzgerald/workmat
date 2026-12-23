@@ -13,7 +13,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron'
 import { join, extname, basename } from 'node:path'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { z } from 'zod'
 import { parseLink, linkServer, linkPort, workmatLink } from '../core/links'
 import { starterFiles } from '../core/starter'
@@ -21,11 +21,13 @@ import { bundleKey } from '../core/components'
 import { Service } from '../core/service'
 import { visible } from '../core/geometry'
 import { Store } from '../core/store'
-import { owner, check, failure, rect, point, type Tool } from '../core/contract'
+import { owner, check, failure, rect, point, schemas, type Args, type Tool } from '../core/contract'
 import { atomic, media, readPackage } from '../core/files'
 import { importSystem } from '../core/systems'
 import { Documents, componentHTML } from './document'
 import { Preview, restrict } from './preview'
+import { pluginRunner } from './plugins'
+import { maxSource, parsePlugin } from '../core/plugins'
 import { bundledSkill, installSkill, skillStatus } from './skills'
 import { Workspace } from './workspace'
 import { connectionSettings, issue, unlock, manualConfiguration, revoke } from './connections'
@@ -250,6 +252,71 @@ async function local(action: string, a: any) {
       })
       if (!result.canceled) return importFile(result.filePaths[0])
       return
+    }
+    case 'plugins':
+      return service.plugins(owner, a.projectId, a.revision)
+    // The sidebar sends the digest it showed. A version saved since then needs its own review.
+    case 'pluginSwitch': {
+      const { manifest, digest } = service.saved(a.id)
+      const old = workspace.conf.plugins?.[a.id]
+      check(!a.on || a.digest === digest, 'This plugin changed. Review the new version first.', 'CONFLICT')
+      workspace.save({
+        plugins: {
+          ...workspace.conf.plugins,
+          [a.id]: {
+            digest: a.on ? digest : (old?.digest ?? ''),
+            on: !!a.on,
+            auto: (old?.auto || []).filter((k) => manifest.actions[k]?.auto),
+          },
+        },
+      })
+      return
+    }
+    case 'pluginAuto': {
+      const plugins = { ...workspace.conf.plugins },
+        old = plugins[a.id]
+      check(old?.on, 'Turn on this plugin first')
+      const auto = old.auto.filter((k) => k !== a.action)
+      if (a.on) auto.push(z.string().max(48).parse(a.action))
+      plugins[a.id] = { ...old, auto }
+      workspace.save({ plugins })
+      return
+    }
+    case 'pluginCheck': {
+      const args = schemas.plugin_call.parse(a) as unknown as Args<'plugin_call'>
+      check(workspace.conf.plugins?.[args.pluginId]?.auto.includes(args.action), 'Automatic runs are off')
+      return service.runPlugin(args, owner, true)
+    }
+    case 'pluginSource':
+      return service.saved(a.id).source
+    case 'pluginSave':
+      return saveFile(a.id + '.plugin.js', Buffer.from(service.saved(a.id).source))
+    case 'pluginAdd': {
+      const picked = await dialog.showOpenDialog(win!, {
+        properties: ['openFile'],
+        filters: [{ name: 'Workmat plugin', extensions: ['js'] }],
+      })
+      if (picked.canceled) return
+      check(statSync(picked.filePaths[0]).size <= maxSource * 4, 'This file is too large for a plugin')
+      const source = readFileSync(picked.filePaths[0], 'utf8')
+      const { id } = parsePlugin(source).manifest
+      const base = db.one('SELECT digest FROM plugins WHERE id=?', id)?.digest
+      return service.call('plugin_apply', { source, base }, owner).id
+    }
+    case 'pluginRemove': {
+      const { manifest } = service.saved(a.id)
+      const { response } = await dialog.showMessageBox(win!, {
+        message: 'Remove ' + manifest.name + '?',
+        detail: 'Pages it made stay in your projects. Save a copy first if you may want it again.',
+        buttons: ['Remove', 'Cancel'],
+        cancelId: 1,
+      })
+      if (response !== 0) return false
+      db.run('DELETE FROM plugins WHERE id=?', a.id)
+      const plugins = { ...workspace.conf.plugins }
+      delete plugins[a.id]
+      workspace.save({ plugins })
+      return true
     }
     case 'skillStatus':
       return skillStatus(runtime)
@@ -638,6 +705,7 @@ async function boot() {
   })
   preview = new Preview(() => service.store, docs)
   service.preview = (tool, a, c) => preview.run(() => preview.perform(tool, a, c))
+  service.runner = pluginRunner()
   let pending: NodeJS.Timeout | undefined
   service.changed = (kind, subject) => {
     if (kind === 'scene_apply') {

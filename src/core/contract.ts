@@ -266,8 +266,14 @@ export const tools = defs({
     { ...target, time: time.optional(), async: z.boolean().optional(), reset: z.boolean().optional() },
   ],
   inspect: [
-    'Read computed styles, bounds, page overflow, blocked resources and stable DOM IDs for an HTML frame.',
-    { ...read, itemId: id, selector: z.string().max(500).optional(), elementId: name.optional() },
+    'Read computed styles, bounds, page overflow, blocked resources and stable DOM IDs for an HTML frame. Set text:true to list the visible elements that have their own text, with textBounds. Returns up to 250 elements, or 1000 with text, and the total.',
+    {
+      ...read,
+      itemId: id,
+      selector: z.string().max(500).optional(),
+      elementId: name.optional(),
+      text: z.boolean().optional(),
+    },
   ],
   preview_interact: [
     'Hover, click, type, focus or scroll inside an isolated agent preview. Use viewport CSS position or data-wm-id. Returns a PNG.',
@@ -298,6 +304,29 @@ export const tools = defs({
     },
   ],
   project_import: ['Validate a portable .workmat ZIP and import as a separate project.', { base64: inline }],
+  plugin_guide: [
+    'Read before you write a Workmat plugin. Includes the file format, access, commands, limits and an example.',
+    {},
+  ],
+  plugin_list: [
+    'List the plugin actions you can call, with their inputs. Includes plugins you saved that the user has not turned on. Pass pluginId to read its source.',
+    { pluginId: id.optional() },
+  ],
+  plugin_call: [
+    'Run a plugin action on a project. Supply itemId for the frame. Returns a message, findings with areas in page pixels, and the changed item IDs. Use draft:true to test a version you saved. A test runs on a copy, saves nothing, and returns an image of the changes.',
+    {
+      ...read,
+      pluginId: id,
+      action: name,
+      itemId: id.optional(),
+      input: z.record(z.string(), z.union([z.string().max(2000), z.number(), z.boolean()])).optional(),
+      draft: z.boolean().optional(),
+    },
+  ],
+  plugin_apply: [
+    'Save a plugin file for the user to review. Call plugin_guide first. Supply source, or copy the file into workmat_info.htmlInbox and pass file (filename only). To change a plugin that exists, pass its digest from plugin_list as base. Only the user can turn a plugin on or accept an update.',
+    { source: z.string().max(200_000).optional(), file: inboxFile, base: digest.optional() },
+  ],
 })
 export type Tool = keyof typeof tools
 export type Args<T extends Tool> = z.infer<z.ZodObject<(typeof tools)[T][1]>>

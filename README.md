@@ -75,6 +75,7 @@ After you add a comment, ask the agent to read it, update the page, and resolve 
 | Review a layout | Press **H** to pan or hold **Space**. Press **V** to interact with a page. Press **C** to [mark a point or area](docs/screenshots/comment.png). |
 | Find a project | Press **⌘K** or **Ctrl+K**. Search by name or use `#tag`. |
 | Use a design system | Open **Design systems** in the sidebar. Review its README, CSS variables, fonts, assets, and [live components](docs/screenshots/starter-components.png). |
+| Add actions | Open **Plugins** and turn on **Ready to ship** or **Screen sizes**. Ask your agent to [make a plugin](docs/MCP.md#plugins) for steps you repeat. |
 | Present a deck | Open **Forma pitch deck** and select **Present**. Use the arrow keys to change slides. |
 | Share a project | Right-click its name and select **Export**. Save a portable `.workmat` archive, a PNG, or a slide PDF. Choose whether to include history and feedback. |
 | Set up your library | Open **Settings** to select the theme, change the storage folder, back up the database, or restore an item from Trash. |

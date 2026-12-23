@@ -49,4 +49,5 @@ jobs:
           node tests/settings.cjs
           node tests/library.cjs
           node tests/components.cjs
+          node tests/plugins.cjs
           node tests/exchange.cjs

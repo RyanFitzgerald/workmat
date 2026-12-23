@@ -1,0 +1,326 @@
+#drawer.plugins {
+  width: 336px;
+  scrollbar-width: thin;
+}
+#drawer.plugins > .row {
+  padding: 13px 10px 11px 18px;
+  gap: 4px;
+}
+.plugins > .row h2 {
+  margin-right: auto;
+}
+.pluginFrame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 18px 16px;
+  padding: 0 11px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--sub);
+  font-size: 13px;
+}
+.pluginFrame .icon {
+  width: 16px;
+  height: 16px;
+}
+.pluginFrame select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0 128px 0 36px;
+  appearance: none;
+  cursor: pointer;
+  border: 0;
+  border-radius: inherit;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.pluginFrame:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pluginFrame .hint {
+  margin-left: auto;
+  font-size: 11px;
+}
+.pluginFrame i:last-child .icon {
+  width: 12px;
+  height: 12px;
+}
+.plugin {
+  border-top: 1px solid var(--line);
+}
+.plugin.review {
+  background: var(--active);
+}
+.pluginHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 18px;
+}
+.pluginHead > button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 58px;
+  padding: 9px 0 9px 18px;
+  gap: 12px;
+  justify-content: flex-start;
+  text-align: left;
+  border-radius: 0;
+  outline-offset: -2px;
+}
+.pluginHead > button:first-child:hover {
+  background: none;
+}
+.pluginHead > button:first-child:hover b {
+  color: var(--accent);
+}
+.pluginHead > button:first-child .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--sub);
+}
+.pluginHead [aria-expanded='true'] .icon,
+.review .pluginHead .icon {
+  color: var(--accent) !important;
+}
+.pluginHead span {
+  min-width: 0;
+}
+.pluginHead b {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pluginHead small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.pluginHead .server-switch {
+  flex: none;
+}
+.pluginBody {
+  padding: 2px 18px 16px;
+  font-size: 13px;
+}
+.pluginBody > p {
+  color: var(--sub);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pluginButtons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.secondary {
+  height: 35px;
+  padding: 0 13px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.pluginAction + .pluginAction {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.pluginAction label {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.pluginAction label.check {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+}
+.pluginAction .field {
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.pluginAction .primary {
+  width: 100%;
+}
+.pluginAction .toolName {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 12px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.toolName .icon {
+  width: 14px;
+  height: 14px;
+}
+.toolName code {
+  font: 12px DM;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.pluginError {
+  color: var(--danger);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pluginResult > b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pluginResult .textLink {
+  margin-top: 6px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.pluginResult .textLink .icon {
+  width: 14px;
+  height: 14px;
+}
+.pluginResult ol {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.pluginResult li + li {
+  border-top: 1px solid var(--line);
+}
+.pluginResult li > button,
+.pluginResult li.passed {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.pluginResult li > button {
+  border-radius: 0;
+  opacity: 1;
+}
+.pluginResult li > button:hover {
+  background: none;
+  color: var(--accent);
+}
+.pluginResult li small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 400;
+}
+.pluginResult .passed .icon {
+  width: 16px;
+  height: 16px;
+  margin: 1px 2px 0;
+  color: var(--accent);
+}
+.markNo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: var(--on);
+  font: 600 11px Inter;
+}
+.pluginLinks {
+  display: flex;
+  gap: 16px;
+  margin-top: 14px;
+}
+.pluginLinks button {
+  color: var(--sub);
+  font-size: 12px;
+}
+.pluginLinks button:hover {
+  background: none;
+  color: var(--accent);
+}
+.pluginHint {
+  padding: 16px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.codeDialog {
+  width: 720px;
+}
+.codeDialog pre {
+  margin: 0;
+  padding: 14px;
+  max-height: 65dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  font: 12px/1.6 DM;
+  letter-spacing: 0;
+  user-select: text;
+}
+#world .mark,
+#world .chosenFrame {
+  position: absolute;
+  pointer-events: none;
+}
+#world .chosenFrame {
+  border-radius: 7px;
+  outline: calc(2px * var(--inverse)) solid var(--accent);
+  outline-offset: calc(2px * var(--inverse));
+}
+#world .mark {
+  border: calc(1.5px * var(--inverse)) solid var(--danger);
+  border-radius: calc(3px * var(--inverse));
+}
+#world .mark .markNo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: 24px;
+  height: 24px;
+  border: 2px solid var(--panel);
+  border-radius: 12px;
+  box-shadow: 0 1px 4px #0003;
+  /* Beside the area, so it does not cover the words it marks. */
+  transform: scale(var(--inverse)) translate(calc(-100% - 4px), -6px);
+  transform-origin: 0 0;
+}
+#plugins {
+  flex: none;
+}
+#plugins b {
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--on);
+  min-width: 18px;
+}
+@media (max-width: 940px) {
+  #plugins span {
+    display: none;
+  }
+}

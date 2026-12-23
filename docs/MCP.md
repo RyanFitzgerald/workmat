@@ -67,11 +67,11 @@ For a client that needs a URL, select **Other client → Use a bearer token for 
 
 ## Protocol versions
 
-Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/migration/upgrade-to-v2) to serve the 2026-07-28 protocol and the 2025-11-25 initialization flow over stdio and Streamable HTTP. The two transports share one tool contract and access policy. A full-access connection can discover 31 tools. A restricted connection receives only applicable tools. For example, a read-only agent sees no scene edits. A connection to one project cannot create or duplicate projects. Each call checks its arguments, scope and current permissions again.
+Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/migration/upgrade-to-v2) to serve the 2026-07-28 protocol and the 2025-11-25 initialization flow over stdio and Streamable HTTP. The two transports share one tool contract and access policy. A full-access connection can discover 35 tools. A restricted connection receives only applicable tools. For example, a read-only agent sees no scene edits. A connection to one project cannot create or duplicate projects. Each call checks its arguments, scope and current permissions again.
 
 ## Tool groups
 
-[All 31 tools and their input schemas](schemas/mcp-tools.json) come from the same contract as the server. A call returns structured data and text. Captures use MCP image blocks. If `isError` is true, read the error code and detail in the text block.
+[All 35 tools and their input schemas](schemas/mcp-tools.json) come from the same contract as the server. A call returns structured data and text. Captures use MCP image blocks. If `isError` is true, read the error code and detail in the text block.
 
 | Task | Tools |
 | --- | --- |
@@ -84,6 +84,51 @@ Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/m
 | Check the result | `render`, `inspect`, `preview_interact`, `job_get` |
 | Control a private view | `view_get`, `view_set` |
 | Exchange files | `project_import`, `project_export`, `system_import`, `system_export` |
+| Run or make a plugin | `plugin_list`, `plugin_call`, `plugin_guide`, `plugin_apply` |
+
+## Plugins
+
+A plugin adds actions to Workmat. The user runs an action from the **Plugins** sidebar. An agent runs the same action with `plugin_call`. `plugin_list` returns the actions that are on, with their inputs. A new action works at once. You do not restart the client.
+
+One plugin is one JavaScript file. A JSON manifest sits in the first comment. After it, export one function per action. This plugin adds a phone-sized copy beside a page.
+
+```js
+/* workmat-plugin/1
+{
+  "id": "mobile-version",
+  "name": "Mobile version",
+  "description": "Makes a phone-sized copy of a page",
+  "icon": "device-mobile",
+  "access": ["read", "write"],
+  "actions": {
+    "make_mobile": {
+      "title": "Make mobile version",
+      "input": { "width": { "type": "number", "title": "Width in px", "default": 390 } }
+    }
+  }
+}
+*/
+export async function make_mobile({ frame, input, workmat }) {
+  const [x, y, w, h] = frame.world
+  await workmat.scene_apply({
+    operations: [
+      { op: 'create', kind: 'html', name: 'Mobile', html: frame.html, rect: [x + w + 40, y, input.width, h] },
+    ],
+  })
+  return { message: 'Added a mobile version' }
+}
+```
+
+1. Call `plugin_guide` for the manifest schema, commands and limits. Save the file with `plugin_apply`.
+2. Test it with `plugin_call` and `draft:true`. The test runs on a copy in memory and saves nothing. It returns the result, any `console.log` lines and an image of the changed frames.
+3. The user reviews the plugin in the sidebar and turns it on. Only the user can do this.
+4. To change it, pass the current `digest` as `base`. The accepted version keeps running until the user accepts the update.
+
+A run gets only the access that the plugin and the calling connection share, in the project it runs in. A read-only connection cannot edit through a plugin. An action with `"auto": true` can also run each time the selected page changes. That run can read but not edit.
+
+Return `findings` to list problems or passed checks. Give a finding an `area` in page pixels, and Workmat draws a numbered mark there. The included plugins are examples of both kinds: [Screen sizes](../resources/plugins/screen-sizes.plugin.js) edits the canvas and [Ready to ship](../resources/plugins/ready-to-ship.plugin.js) checks a page.
+
+To share a plugin, select **Save a copy** in the sidebar and send the file. The other person selects **Add a plugin file**. It starts off. See [Security](../SECURITY.md#boundaries) for the limits on plugin code.
 
 ## Desktop links
 

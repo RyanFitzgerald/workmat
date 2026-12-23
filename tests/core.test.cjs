@@ -16,6 +16,8 @@ const {
   anchor,
   visible,
   bundleKey,
+  parsePlugin,
+  pluginInput,
 } = require('../test-results/core.cjs')
 function sandbox(t) {
   const dir = mkdtempSync(join(tmpdir(), 'workmat-'))
@@ -694,4 +696,121 @@ test('http links open the app only for a navigation a person started', async (t)
   assert.equal(await get(path + '?x=1'), 404)
   assert.equal(await get('/approve/x'), 404)
   assert.deepEqual(opened, [url, url])
+})
+
+const pluginFile = (extra = {}, code = '') =>
+  `/* workmat-plugin/1\n${JSON.stringify({
+    id: 'tidy',
+    name: 'Tidy',
+    description: 'Tidies a page',
+    access: ['read', 'write'],
+    actions: { tidy: { title: 'Tidy', auto: true, input: { gap: { type: 'number', default: 8, min: 0 } } } },
+    ...extra,
+  })}\n*/\n${code}`
+test('plugin files need a valid manifest and inputs match their types', () => {
+  const { manifest, digest } = parsePlugin(pluginFile())
+  assert.equal(digest, hash(Buffer.from(pluginFile())))
+  assert.throws(() => parsePlugin('export const a = 1'), /workmat-plugin\/1/)
+  assert.throws(() => parsePlugin('/* workmat-plugin/1 {nope} */'), /not valid JSON/)
+  for (const bad of [
+    { id: '../x' },
+    { access: ['read', 'export'] },
+    { access: ['network'] },
+    { actions: {} },
+    { actions: { 'bad name': { title: 'A' } } },
+    { extra: true },
+    { actions: { tidy: { title: 'Tidy', auto: true, input: { gap: { type: 'number' } } } } },
+  ])
+    assert.throws(() => parsePlugin(pluginFile(bad)))
+  const { input } = manifest.actions.tidy
+  assert.deepEqual(pluginInput(input), { gap: 8 })
+  for (const bad of [{ gap: '8' }, { gap: -1 }, { gap: NaN }, { other: 1 }])
+    assert.throws(() => pluginInput(input, bad))
+})
+test('a plugin never gets more access than its caller, its manifest or its project', async (t) => {
+  const { create, call, service, db, ws } = sandbox(t)
+  const projectId = create(),
+    other = create('Other')
+  service.componentPrefs = () => ws.conf
+  const edit = { operations: [{ op: 'create', kind: 'text', text: 'Hi', rect: [0, 200, 80, 20] }] }
+  let act
+  service.runner = async (_source, payload, tool) => ({
+    result: (await act(tool, payload)) || { message: 'Done' },
+    logs: [],
+  })
+  call('scene_apply', {
+    projectId,
+    baseRevision: 1,
+    requestId: 'home',
+    operations: [{ op: 'create', id: 'home', kind: 'html', html: '<p>Hi</p>', rect: [0, 0, 80, 80] }],
+  })
+  const agent = { ...owner, id: 'agent', label: 'Agent' }
+  const { digest } = call('plugin_apply', { source: pluginFile() }, agent)
+  const accept = (digest, on = true) => ws.save({ plugins: { tidy: { digest, on, auto: [] } } })
+  const run = async (client = agent, extra = {}) =>
+    call('plugin_call', { projectId, pluginId: 'tidy', action: 'tidy', itemId: 'home', ...extra }, client)
+  const revision = () => call('scene_read', { projectId }).revision
+
+  // Saving does not turn it on. Another agent cannot see it.
+  act = (tool) => tool('scene_apply', edit).then(() => {})
+  await assert.rejects(run(), { code: 'PLUGIN_OFF' })
+  assert.deepEqual(call('plugin_list', {}, { ...agent, id: 'two' }).items, [])
+  assert.equal(call('plugin_list', {}, agent).items[0].waiting, 'Needs approval')
+  await assert.rejects(run({ ...agent, id: 'two' }, { draft: true }), { code: 'NOT_FOUND' })
+
+  // A test saves nothing.
+  assert.equal((await run(agent, { draft: true })).changed.length, 1)
+  assert.equal(revision(), 2)
+
+  accept(digest)
+  assert.equal((await run()).revision, 3)
+  assert.equal(call('revision_list', { projectId }).items[0].actor, 'Tidy · plugin')
+  await assert.rejects(run({ ...agent, rights: ['read'] }), { code: 'FORBIDDEN' })
+  await assert.rejects(run({ ...agent, projects: [other] }), { code: 'FORBIDDEN' })
+  // An automatic run cannot edit, even for the owner.
+  const args = { projectId, pluginId: 'tidy', action: 'tidy', itemId: 'home' }
+  await assert.rejects(service.runPlugin(args, owner, true), { code: 'FORBIDDEN' })
+  assert.equal(revision(), 3)
+
+  // Commands stay in the project and in the list a plugin may use.
+  act = async (tool) => {
+    assert.equal((await tool('scene_read', { projectId: other })).projectId, projectId)
+    for (const name of ['project_list', 'project_manage', 'plugin_apply', 'plugin_call', 'project_export'])
+      await assert.rejects(tool(name, {}), { code: 'FORBIDDEN' })
+    await assert.rejects(tool('comment_write', { action: 'add', body: 'x', area: [0, 0, 0, 0] }), /review/)
+    await assert.rejects(tool('system_read', {}), { code: 'FORBIDDEN' })
+  }
+  await run()
+  // An edit made during the run wins. The plugin does not overwrite it.
+  act = async (tool) => {
+    call('scene_apply', { projectId, baseRevision: 3, requestId: 'mid', ...edit })
+    await tool('scene_apply', edit)
+  }
+  await assert.rejects(run(), { code: 'REVISION_CONFLICT' })
+  // Turning it off stops a run at its next command.
+  act = async (tool) => {
+    accept(digest, false)
+    await tool('scene_read', {})
+  }
+  await assert.rejects(run(), { code: 'PLUGIN_OFF' })
+
+  // The accepted bytes run. An update, or a file changed on disk, does not.
+  accept(digest)
+  const sources = []
+  service.runner = async (source) => (sources.push(source), { result: { message: 'Done' }, logs: [] })
+  assert.throws(() => call('plugin_apply', { source: pluginFile({}, '// 2') }, agent), {
+    code: 'REVISION_CONFLICT',
+  })
+  call('plugin_apply', { source: pluginFile({}, '// 2'), base: digest }, agent)
+  await run()
+  assert.deepEqual(sources, [pluginFile()])
+  require('node:fs').writeFileSync(db.blobs.file(digest), pluginFile({}, '// changed'))
+  await assert.rejects(run(), { code: 'PLUGIN_OFF' })
+  assert.throws(
+    () => call('plugin_apply', { source: pluginFile({ id: 'ready-to-ship' }) }, agent),
+    /includes a plugin/,
+  )
+  assert.throws(() => call('plugin_apply', { source: pluginFile() }, { ...agent, rights: ['read'] }), {
+    code: 'FORBIDDEN',
+  })
 })
