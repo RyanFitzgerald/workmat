@@ -28,7 +28,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
       </p>
       <div class="actions">
         {mac ? (
-          <a class="button primary" href={mac}>
+          <a class="button primary download" href={mac}>
             <Icon name="apple-logo" /> Download for Mac
           </a>
         ) : (
@@ -105,6 +105,14 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
     display: flex;
     justify-content: center;
     gap: 12px;
+  }
+  .download {
+    gap: 8px;
+    padding-inline: 20px 23px;
+  }
+  .download :global(.icon) {
+    font-size: 21px;
+    translate: 0 -1.5px;
   }
   .agent {
     position: absolute;

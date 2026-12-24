@@ -1,5 +1,6 @@
 ---
 import { readFileSync } from 'node:fs'
+import apple from '../assets/apple.svg?raw'
 
 interface Props {
   name: string
@@ -8,7 +9,11 @@ interface Props {
 
 const { name, fill = false } = Astro.props
 const path = fill ? `fill/${name}-fill` : `regular/${name}`
-const svg = readFileSync(new URL(import.meta.resolve(`@phosphor-icons/core/${path}.svg`)), 'utf8')
+// Phosphor redraws the Apple logo, so use the real one.
+const svg =
+  name === 'apple-logo'
+    ? apple
+    : readFileSync(new URL(import.meta.resolve(`@phosphor-icons/core/${path}.svg`)), 'utf8')
 ---
 
 <span class="icon" aria-hidden="true" set:html={svg} />

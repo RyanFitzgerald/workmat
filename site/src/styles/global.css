@@ -164,11 +164,15 @@ nav {
 .primary,
 .primary:hover {
   color: white;
-  background: var(--ink);
+  background: var(--ink) linear-gradient(#ffffff1f, transparent);
   border-color: var(--ink);
+  box-shadow:
+    inset 0 1px #ffffff26,
+    0 6px 16px -6px #10171680;
 }
 .primary:hover {
-  background: #006245;
+  background-color: #006245;
+  border-color: #00523a;
 }
 .text-link {
   gap: 6px;
