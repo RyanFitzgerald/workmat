@@ -4,6 +4,7 @@ import { changeTrash, latestSystems, type LibraryItem } from './library-actions'
 import { AgentAccess, ConnectionForm } from './agent-access'
 import type { Project } from '../core/store'
 import type { Ref } from '../core/contract'
+import type { UpdateState } from '../desktop/updates'
 
 const sections = {
   general: { title: 'General', icon: 'sliders-horizontal' },
@@ -23,6 +24,58 @@ export type SettingsActions = {
 }
 export type Library = { projects: Project[]; systems: (Ref & { name: string })[] }
 type Props = Library & { prefs: Prefs; update: (p: Prefs) => void; entry: SettingsEntry; close: () => void }
+
+function UpdateButton({ disabled }: { disabled: boolean }) {
+  const [state, setState] = useState<UpdateState>()
+  useEffect(() => {
+    const stop = listen((event) => {
+      if (event.updateState) setState(event.updateState)
+    })
+    void local('updateState').then((snapshot) => setState((current) => current ?? snapshot))
+    return stop
+  }, [])
+  if (!state) return null
+  if (state.status === 'available' || state.status === 'ready') {
+    const ready = state.status === 'ready'
+    const label = ready ? 'Restart to install Workmat ' : 'Download Workmat '
+    return (
+      <button
+        type="button"
+        className="update-action"
+        title={label + state.version}
+        aria-label={label + state.version}
+        disabled={disabled}
+        onClick={() => local(ready ? 'restartToUpdate' : 'downloadUpdate')}
+      >
+        <Icon name={ready ? 'arrow-counter-clockwise' : 'download-simple'} />
+        {ready ? 'Restart' : 'Download'}
+      </button>
+    )
+  }
+  if (state.status === 'downloading') {
+    return (
+      <span className="update-progress" role="status" title={'Downloading Workmat ' + state.version}>
+        <Icon name="download-simple" />
+        {state.percent == null ? 'Downloading…' : state.percent + '%'}
+      </span>
+    )
+  }
+  const checking = state.status === 'checking'
+  const label = checking ? 'Checking for updates…' : 'Check for updates'
+  return (
+    <button
+      type="button"
+      className="check-updates"
+      title={label}
+      aria-label={label}
+      aria-busy={checking}
+      disabled={disabled || checking}
+      onClick={() => local('checkForUpdates')}
+    >
+      <Icon name={checking ? 'arrow-counter-clockwise' : 'arrow-up'} />
+    </button>
+  )
+}
 
 export function Settings({ prefs, update, projects, systems, entry, close }: Props) {
   const [page, navigate] = useState(entry)
@@ -122,7 +175,10 @@ export function Settings({ prefs, update, projects, systems, entry, close }: Pro
             </button>
           ))}
         </nav>
-        <small>Workmat {prefs.version}</small>
+        <small>
+          Workmat {prefs.version}
+          {prefs.updatable && <UpdateButton disabled={busy} />}
+        </small>
       </aside>
       <main className="settings-scroll" aria-labelledby="preference-title" ref={content}>
         <div className="settings-content">

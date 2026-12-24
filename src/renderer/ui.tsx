@@ -368,6 +368,7 @@ function Home() {
   useEffect(() => {
     reload()
     return listen(async (event) => {
+      if (event.updateState) return
       if (event.error) {
         setPrefs(await local('prefs'))
         tell(event.error)

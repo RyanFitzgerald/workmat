@@ -64,7 +64,9 @@ npm start
 
 ### Update Workmat
 
-A Mac app from [Releases](https://github.com/RyanFitzgerald/workmat/releases) updates itself. Restart when Workmat tells you a version is ready, or it installs the next time it quits. Select **File → Check for Updates…** to check sooner.
+A Mac app from [Releases](https://github.com/RyanFitzgerald/workmat/releases) downloads updates automatically. To check sooner, select the arrow at the bottom right of the **Settings** sidebar. If an update is available, select **Download**. You can also select **File → Check for Updates…** to check and download in one step.
+
+When the update is ready, select **Restart now** or **Later**. If you select **Later**, you can select **Restart** in Settings at any time. Workmat also installs the update the next time it quits.
 
 If you built Workmat yourself, quit Workmat and close connected clients. Extract a fresh source ZIP into a new folder, or run `git pull --ff-only` in your Git checkout. Run `npm ci` again.
 

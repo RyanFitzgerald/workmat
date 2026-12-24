@@ -57,6 +57,7 @@ let closeSocket: (() => void) | undefined,
 let clients = 0,
   closing = false,
   idle: NodeJS.Timeout | undefined
+let updater: ReturnType<typeof updates> | undefined
 // Separate profiles must never touch the account's real client configurations.
 const isolated = !!process.env.WORKMAT_PROFILE
 const runtime: Runtime = {
@@ -97,6 +98,7 @@ function prefs() {
     port,
     ...connectionSettings(workspace, runtime),
     version: app.getVersion(),
+    updatable,
   }
 }
 async function importFile(file: string) {
@@ -228,6 +230,15 @@ async function local(action: string, a: any) {
       return
     case 'prefs':
       return prefs()
+    case 'updateState':
+      return updater?.state
+    case 'checkForUpdates':
+    case 'downloadUpdate':
+    case 'restartToUpdate':
+      if (!updater) throw Error('Updates are unavailable in this build.')
+      if (action === 'downloadUpdate') return updater.download()
+      if (action === 'restartToUpdate') return updater.restart()
+      return updater.check('settings')
     case 'copyToken':
       clipboard.writeText(
         'var(--' +
@@ -744,10 +755,11 @@ async function boot() {
       importFile(initialFile!).catch((e) => emit({ error: e.message })),
     )
   app.on('activate', openWindow)
-  const checkForUpdates = updatable
+  updater = updatable
     ? updates(
         () => win,
         () => clients,
+        (updateState) => emit({ updateState }),
       )
     : undefined
   const menu = Menu.buildFromTemplate([
@@ -771,7 +783,7 @@ async function boot() {
             emit({ settings: true })
           },
         },
-        ...(checkForUpdates ? [{ label: 'Check for Updates…', click: () => void checkForUpdates() }] : []),
+        ...(updater ? [{ label: 'Check for Updates…', click: () => void updater?.check('menu') }] : []),
         { role: 'close' },
       ],
     },

@@ -63,10 +63,72 @@
   font-weight: 600;
 }
 .settings-sidebar small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: auto;
-  padding: 28px 10px 22px;
+  padding: 22px 0 16px 10px;
+  min-height: 68px;
   color: var(--muted);
   font-size: 12px;
+}
+.settings-sidebar .update-action,
+.settings-sidebar .update-progress {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: 30px;
+  padding: 0 9px;
+  margin: 0 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--active);
+  border-radius: 15px;
+}
+.settings-sidebar .update-action:enabled:hover {
+  color: var(--on);
+  background: var(--accent);
+}
+.settings-sidebar small .update-action .icon,
+.settings-sidebar small .update-progress .icon {
+  width: 15px;
+  height: 15px;
+}
+.settings-sidebar .update-progress {
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  padding: 0;
+}
+.settings-sidebar .check-updates {
+  width: 30px;
+  height: 30px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--panel);
+}
+.settings-sidebar .check-updates:enabled:hover {
+  background: var(--active);
+  color: var(--accent);
+}
+.check-updates[aria-busy='false'] .icon {
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  padding: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check-updates[aria-busy='true'] .icon {
+    animation: check-updates 1s linear infinite;
+  }
+}
+@keyframes check-updates {
+  to {
+    transform: rotate(-360deg);
+  }
 }
 .settings-scroll {
   overflow: auto;
@@ -547,6 +609,16 @@
 @media (max-width: 1150px) {
   .workspace-back kbd {
     display: none;
+  }
+  .settings-sidebar .update-action i,
+  .settings-sidebar .update-progress i {
+    display: none;
+  }
+  .settings-sidebar .update-action {
+    padding: 0 6px;
+  }
+  .settings-sidebar .update-progress {
+    font-size: 11px;
   }
 }
 @media (max-width: 1040px) {

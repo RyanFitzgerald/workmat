@@ -198,6 +198,7 @@ export function elapsed(t: number) {
 export type Prefs = {
   root: string
   version: string
+  updatable: boolean
   theme: string
   clients: (Grant & { connection: ClientInfo })[]
   cli: { onPath: boolean; command: string; display: string; args: string[]; installed: boolean }

@@ -61,6 +61,88 @@ const { setup } = require('./harness.cjs')
       { dest, skill },
     )
     await page.waitForSelector('.welcome')
+    await menu()
+    await heading('General')
+    const settings = await prefs()
+    const check = button('Check for updates')
+    if (!settings.updatable) {
+      assert(!(await check.isVisible()))
+      const result = await page.evaluate(() => window.workmat.local('checkForUpdates'))
+      assert.match(result.error.message, /Updates are unavailable/)
+    }
+    // Simulate a release build in this window without contacting the update server.
+    const win = await app.browserWindow(page)
+    await win.evaluate(({ webContents: contents }, settings) => {
+      let updateState = { status: 'idle' }
+      const update = (status, percent) => {
+        updateState = { status, version: '1.2.3', percent }
+        contents.send('event', { updateState })
+      }
+      contents.ipc.handle('local', (_, action, args) => {
+        if (action === 'prefs' || action === 'theme')
+          return { data: { ...settings, theme: args.theme || settings.theme, updatable: true } }
+        if (action === 'updateState') return { data: updateState }
+        if (action === 'checkForUpdates') update('checking')
+        else if (action === 'downloadUpdate') update('downloading', 42)
+        else if (action === 'restartToUpdate') globalThis.restartRequested = true
+        else throw Error('Unexpected action ' + action)
+        return {}
+      })
+      globalThis.updateStatus = update
+      contents.send('event', { refresh: true })
+    }, settings)
+    const download = button('Download Workmat 1.2.3')
+    const restart = button('Restart to install Workmat 1.2.3')
+    const checkAlignment = async () => {
+      const footer = await page.locator('.settings-sidebar small').boundingBox()
+      const control = await page.locator('.settings-sidebar small > :last-child').boundingBox()
+      assert(
+        Math.abs(footer.x + footer.width - control.x - control.width) < 1,
+        'Update control must align right',
+      )
+      assert(footer.height <= 68, 'Version and update control must fit on one line')
+    }
+    await check.waitFor()
+    await checkAlignment()
+    await shot('updates-light')
+    await check.click()
+    await button('Checking for updates…').waitFor()
+    assert(await button('Checking for updates…').isDisabled())
+    await win.evaluate(() => globalThis.updateStatus('available'))
+    await download.waitFor()
+    await checkAlignment()
+    await shot('update-available-light')
+    await button('Dark').click()
+    await shot('update-available-dark')
+    await size(780, 510)
+    await page.waitForFunction(() => innerWidth <= 800)
+    await checkAlignment()
+    await shot('update-available-narrow')
+    await download.click()
+    await page.getByText('42%', { exact: true }).waitFor()
+    await checkAlignment()
+    await win.evaluate(() => globalThis.updateStatus('ready'))
+    await restart.waitFor()
+    await checkAlignment()
+    await size(1440, 900)
+    await page.waitForFunction(() => innerWidth > 1150)
+    await shot('update-ready-dark')
+    await restart.click()
+    assert(await win.evaluate(() => globalThis.restartRequested))
+    await button('Back to workspace').click()
+    await menu()
+    await restart.waitFor()
+    await button('Light').click()
+    await shot('update-ready-light')
+    await win.evaluate(() => globalThis.updateStatus('idle'))
+    await check.waitFor()
+    assert(await check.isEnabled())
+    await win.evaluate(({ webContents }) => {
+      webContents.ipc.removeHandler('local')
+      webContents.send('event', { refresh: true })
+    })
+    await check.waitFor({ state: settings.updatable ? 'visible' : 'hidden' })
+    await button('Back to workspace').click()
     await button('Connect an agent').click()
     await heading('New connection')
     assert(!(await page.locator('#side').isVisible()))
