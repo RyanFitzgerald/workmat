@@ -34,6 +34,7 @@ import { connectionSettings, issue, unlock, manualConfiguration, revoke } from '
 import { installLauncher, pathTarget, enableCommand, type Runtime } from './launcher'
 import { listen, loopback } from './transport'
 import { relay } from './relay'
+import { updatable, updates } from './updates'
 
 app.setName('Workmat')
 app.commandLine.appendSwitch('force-color-profile', 'srgb')
@@ -743,6 +744,12 @@ async function boot() {
       importFile(initialFile!).catch((e) => emit({ error: e.message })),
     )
   app.on('activate', openWindow)
+  const checkForUpdates = updatable
+    ? updates(
+        () => win,
+        () => clients,
+      )
+    : undefined
   const menu = Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
     {
@@ -764,6 +771,7 @@ async function boot() {
             emit({ settings: true })
           },
         },
+        ...(checkForUpdates ? [{ label: 'Check for Updates…', click: () => void checkForUpdates() }] : []),
         { role: 'close' },
       ],
     },

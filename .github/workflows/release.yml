@@ -1,0 +1,62 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+
+# Windows is not released yet. Its desktop checks do not pass.
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check the tag and signing secrets
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")" || { echo "The tag does not match package.json"; exit 1; }
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            test -n "${!name}" || { echo "Missing secret: $name"; exit 1; }
+          done
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{on=($2==v);next} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md" || { echo "CHANGELOG.md has no entry for this version"; exit 1; }
+      - run: npm ci
+      - run: npm run verify
+      - name: Build, sign and notarize
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          export APPLE_API_KEY="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077; printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY")
+          npm run package:mac:release
+      # electron-builder only warns when it skips notarization, so check the result.
+      - name: Check the signature and notarization
+        run: |
+          codesign --verify --deep --strict release/mac-arm64/Workmat.app
+          xcrun stapler validate release/mac-arm64/Workmat.app
+          spctl --assess --type execute --verbose release/mac-arm64/Workmat.app
+          test -f release/mac-arm64/Workmat.app/Contents/Resources/app-update.yml
+      # The release stays a draft until every file is uploaded, so the app never sees half of one.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Workmat ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" \
+            release/Workmat-arm64.dmg release/Workmat-*-mac.zip release/Workmat-*-mac.zip.blockmap release/latest-mac.yml

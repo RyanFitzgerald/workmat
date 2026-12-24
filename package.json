@@ -42,7 +42,9 @@
     "test:benchmark": "npm run build && node tests/perf.cjs",
     "test:load": "npm run build && node tests/load.cjs",
     "verify": "npm run typecheck && npm test && node tests/mcp.cjs && node tests/protocol.cjs && node tests/connections.cjs && node tests/desktop.cjs && node tests/video.cjs && node tests/settings.cjs && node tests/library.cjs && node tests/components.cjs && node tests/plugins.cjs && node tests/exchange.cjs",
-    "package:mac:local": "npm run build && electron-builder --mac --arm64 -c.mac.identity=- --publish never",
+    "package:mac:local": "npm run build && electron-builder --mac --arm64 -c.mac.identity=- -c.publish=null --publish never",
+    "package:mac:release": "npm run build && electron-builder --mac --arm64 -c.forceCodeSigning=true --publish never",
+    "release": "bash scripts/release.sh",
     "package:windows": "npm run build && node scripts/launcher.mjs && electron-builder --win --x64 --publish never",
     "test:protocol": "npm run build && node tests/protocol.cjs",
     "test:connections": "npm run build && node tests/connections.cjs",
@@ -51,7 +53,7 @@
     "site:preview": "npm run preview -w site"
   },
   "build": {
-    "appId": "local.workmat.desktop",
+    "appId": "dev.workmat.desktop",
     "productName": "Workmat",
     "directories": {
       "output": "release",
@@ -72,6 +74,9 @@
       ],
       "category": "public.app-category.developer-tools",
       "hardenedRuntime": true
+    },
+    "dmg": {
+      "artifactName": "Workmat-${arch}.${ext}"
     },
     "win": {
       "target": [
@@ -122,6 +127,7 @@
     "css-tree": "3.2.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
     "esbuild": "0.28.2",
     "fflate": "0.8.4",
     "image-size": "2.4.0",

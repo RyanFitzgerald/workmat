@@ -5,7 +5,9 @@ import Pointer from '../components/Pointer.astro'
 import Icon from '../components/Icon.astro'
 import Canvas from '../components/Canvas.astro'
 import Features from '../components/Features.astro'
-import { github } from '../config'
+import { github, downloads } from '../config'
+
+const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
 ---
 
 <Layout
@@ -25,9 +27,15 @@ import { github } from '../config'
         canvas.
       </p>
       <div class="actions">
-        <a class="button primary" href={github}>
-          <GitHubMark size={21} /> View on GitHub
-        </a>
+        {mac ? (
+          <a class="button primary" href={mac}>
+            <Icon name="apple-logo" /> Download for Mac
+          </a>
+        ) : (
+          <a class="button primary" href={github}>
+            <GitHubMark size={21} /> View on GitHub
+          </a>
+        )}
         <a class="button" href="/docs/">
           Get started <Icon name="arrow-right" />
         </a>

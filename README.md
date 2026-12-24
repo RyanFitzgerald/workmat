@@ -64,7 +64,9 @@ npm start
 
 ### Update Workmat
 
-Quit Workmat and close connected clients. Extract a fresh source ZIP into a new folder, or run `git pull --ff-only` in your Git checkout. Run `npm ci` again.
+A Mac app from [Releases](https://github.com/RyanFitzgerald/workmat/releases) updates itself. Restart when Workmat tells you a version is ready, or it installs the next time it quits. Select **File → Check for Updates…** to check sooner.
+
+If you built Workmat yourself, quit Workmat and close connected clients. Extract a fresh source ZIP into a new folder, or run `git pull --ff-only` in your Git checkout. Run `npm ci` again.
 
 - **Installed app** — Repeat [Build and install](#build-and-install) to replace the old app. Open the new copy once to refresh the agent launcher.
 - **Development** — Run `npm start` from the updated folder.

@@ -23,7 +23,7 @@ Copy [the example settings](.env.example) to `site/.env` or set these public var
 
 All pages use the same [share image](src/assets/workmat-share.png). The build uses `https://workmat.dev` for page and image URLs by default. Set `PUBLIC_SITE_URL` only if you publish the site on a different domain.
 
-Set each download variable to the full public HTTPS URL of the installer. Do not include access tokens. The guide shows a download link for each configured URL. It also explains how to build a local installer and how to run from source for development. The main page links to GitHub. Rebuild the site after you change a URL.
+Set each download variable to the full public HTTPS URL of the installer. Do not include access tokens. The guide shows a download link for each configured URL, and the main page shows a button for macOS. After the first release, set the macOS URL to `https://github.com/RyanFitzgerald/workmat/releases/latest/download/Workmat-arm64.dmg`. It always serves the latest release. It also explains how to build a local installer and how to run from source for development. Without a macOS URL, the main page button links to GitHub. Rebuild the site after you change a URL.
 
 ## Static build
 

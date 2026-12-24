@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Collect the packages in the desktop bundles, including nested dependencies.
@@ -17,8 +17,14 @@ export function writeNotices(...builds) {
     const read = (name) => readFileSync(join(dir, name), 'utf8')
     const { name, version } = JSON.parse(read('package.json'))
     const files = readdirSync(dir).filter((file) => /^(licen[sc]e|notice)(\..*)?$/i.test(file))
-    if (!files.some((file) => /^licen[sc]e/i.test(file))) throw Error('Check the license for ' + name)
-    return [name + ' ' + version, ...files.sort().map(read)].join('\n\n')
+    const texts = files.sort().map(read)
+    if (!files.some((file) => /^licen[sc]e/i.test(file))) {
+      // Some packages declare a license but ship no file. Keep a reviewed copy in resources/licenses.
+      const reviewed = 'resources/licenses/' + name.replace('/', '-') + '.txt'
+      if (!existsSync(reviewed)) throw Error('Check the license for ' + name)
+      texts.push(readFileSync(reviewed, 'utf8'))
+    }
+    return [name + ' ' + version, ...texts].join('\n\n')
   })
   writeFileSync('dist/DEPENDENCY-LICENSES.txt', entries.join('\n' + '-'.repeat(72) + '\n\n'))
 }
