@@ -21,13 +21,14 @@ if [[ ${1:-} != --check ]]; then
   [[ $(git rev-parse "$tag^{commit}") == $(git rev-parse HEAD) ]] || fail "The local $tag points to another commit."
   git push --atomic origin main "$tag"
 
+  # GitHub can take a moment to list the run.
   run=
   for _ in {1..30}; do
-    run=$(gh run list -R $repo --workflow release.yml --branch "$tag" --limit 1 --json databaseId -q '.[].databaseId')
+    run=$(gh run list -R $repo --workflow release.yml --branch "$tag" --limit 1 --json databaseId -q '.[].databaseId' 2>/dev/null || true)
     [[ -z $run ]] || break
     sleep 2
   done
-  [[ -n $run ]] || fail 'The release workflow did not start.'
+  [[ -n $run ]] || fail "No workflow run found for $tag. Check https://github.com/$repo/actions, then run: npm run release -- --check"
   echo "https://github.com/$repo/actions/runs/$run"
   gh run watch "$run" -R $repo --exit-status --interval 15 >/dev/null || fail "The release workflow failed. Run: gh run view $run -R $repo --log-failed"
 fi
