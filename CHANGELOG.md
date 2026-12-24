@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+- Workmat for Mac updates itself. It downloads a new version in the background and tells you when it is ready. Restart then, or it installs the next time Workmat quits. Select **File → Check for Updates…** to check sooner. Install this version from the download once to start receiving updates.
+
 ## 0.1.9
 
 - **Plugins** add actions to Workmat. Open **Plugins** beside Comments to turn one on, run it on the selected frame and see the result. Agents can run the same actions with `plugin_call`.
