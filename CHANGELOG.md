@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.11
+
+- On Mac, select the arrow at the bottom right of the **Settings** sidebar to check for updates. If an update is available, select **Download**. You can see the download progress and select **Restart** when you are ready. Workmat still downloads updates automatically in the background.
+- The Mac installer has a new mountain background and a clearer arrow. Drag Workmat to the Applications folder to install it.
+
 ## 0.1.10
 
 - Workmat for Mac updates itself. It downloads a new version in the background and tells you when it is ready. Restart then, or it installs the next time Workmat quits. Select **File → Check for Updates…** to check sooner. Install this version from the download once to start receiving updates.

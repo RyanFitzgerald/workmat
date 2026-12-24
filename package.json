@@ -1,6 +1,6 @@
 {
   "name": "workmat",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
   "description": "A local desktop canvas for reviewing projects built by MCP agents",
   "author": "Workmat contributors",
