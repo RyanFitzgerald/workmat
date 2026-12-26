@@ -9,7 +9,7 @@ const permissions = {
   projects: [
     ['read', 'View projects'],
     ['write', 'Edit projects'],
-    ['review', 'Review comments'],
+    ['review', 'Review comments and ask questions'],
     ['export', 'Export projects'],
   ],
   systems: [

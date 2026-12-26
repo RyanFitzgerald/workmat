@@ -329,7 +329,8 @@ function Frame({ i, selection, live, move, region, zoom, scroll, generation, sta
 }
 export type Controls = {
   fit: () => void
-  focus: (r: Rect) => void
+  // below is the height in px that a card covers at the bottom.
+  focus: (r: Rect, below?: number) => void
   mode: (t: Tool) => void
   show: (thread: Thread) => void
 }
@@ -462,18 +463,18 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
         arrange()
       })
   }
-  const center = (r: Rect, pad = 64, fit = false) => {
+  const center = (r: Rect, pad = 64, fit = false, below = 0) => {
     const el = shell.current
     if (!el?.clientWidth) return
     const [x, y, w, h] = r,
       W = el.clientWidth,
-      H = el.clientHeight
+      H = el.clientHeight - below
     const z = clamp(
-      Math.min((W - 2 * pad) / Math.max(w, 1), (H - (presenting ? 85 : 158)) / Math.max(1, h)),
+      Math.min((W - 2 * pad) / Math.max(w, 1), (H - (below ? 56 : presenting ? 85 : 158)) / Math.max(1, h)),
       0.05,
       fit ? 2 : 4,
     )
-    camera.current = { x: (W - w * z) / 2 - x * z, y: (H - h * z) / 2 - y * z - 10, z }
+    camera.current = { x: (W - w * z) / 2 - x * z, y: (H - h * z) / 2 - y * z + (below ? 6 : -10), z }
     auto.current = fit
     arrange(true)
   }
@@ -521,7 +522,7 @@ export const Canvas = forwardRef<Controls, Props>(function Canvas(
   }
   useImperativeHandle(ref, () => ({
     fit,
-    focus: (r) => center(r),
+    focus: (r, below) => center(r, 64, false, below),
     mode: change,
     show: (t) => {
       const target = items.find((i) => i.id === t.itemId)

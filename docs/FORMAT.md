@@ -30,6 +30,7 @@ The [starter archive](../examples/starter-ui.zip) uses the same format. The ZIP 
 - A capture has a limit of 16 million pixels and 16,384 px per side. Use a region or a lower scale for a long page. A PDF contains a raster image of each slide.
 - A video asset is an MP4, MOV or WebM file. The desktop app plays H.264, VP8, VP9 and AV1. Other codecs show an error. Workmat 0.1.7 and earlier cannot import a project with a video.
 - Imports get new local project IDs. Item IDs stay stable. Revision numbers start at 1 in the new copy. Thread references follow the new numbers. An existing system version must have the same digest. An archive cannot enable a component or give an agent access.
+- Questions from agents and their answers stay in the library. An archive does not include them.
 - The desktop reader accepts `workmat/1`. Use the [version 1 fixtures](../examples/) to check compatibility.
 
 ## Storage and recovery

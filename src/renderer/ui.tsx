@@ -22,6 +22,7 @@ import { LibraryActions, latestSystems } from './library-actions'
 import { DesignSystem } from './system'
 import { Canvas, type Controls } from './canvas'
 import { marksOf, Plugins, problems } from './plugins'
+import { QuestionCard, useQuestion } from './question'
 import type { PluginRun, PluginState } from '../core/plugins'
 import type { Project } from '../core/store'
 import type { Ref, Scene, Thread } from '../core/contract'
@@ -296,6 +297,10 @@ function Home() {
     field = useRef<HTMLInputElement>(null)
   const p = projects.find((p) => p.id === current) || projects[0]
   const key = p?.id
+  const waiting = p?.questions?.waitingOnUser?.[0]
+  const question = useQuestion(key, waiting, p?.revision)
+  // Opening a project shows its question. A question that comes later never moves the canvas.
+  const [arrive, setArrive] = useState(true)
   const clear = () => {
     setEditingTags(false)
     popup(undefined)
@@ -322,6 +327,7 @@ function Home() {
     setLinkTarget(undefined)
     if (narrow()) collapse(true)
     if (id !== key) resetReview()
+    setArrive(true)
     select(undefined)
     pick(id)
     setSettingsEntry(undefined)
@@ -342,7 +348,7 @@ function Home() {
     setPrefs(settings)
     // The desktop and MCP both update the library. Retain the review only if its item still exists.
     if (!key || !pr.items.some((item: Project) => item.id === key)) {
-      pick(pr.items[0]?.id || '')
+      pick((pr.items.find((item: Project) => item.id === settings.project) || pr.items[0])?.id || '')
       if (key) {
         resetReview()
         clear()
@@ -509,6 +515,9 @@ function Home() {
     if (prefs) void local('ready')
   }, [!!prefs])
   useEffect(() => {
+    if (current) void local('project', { id: current })
+  }, [current])
+  useEffect(() => {
     if (
       !linkTarget ||
       !canvas.current ||
@@ -522,6 +531,20 @@ function Home() {
     else canvas.current.fit()
     setLinkTarget(undefined)
   }, [scene, items, linkTarget, p?.revision])
+  useEffect(() => {
+    if (arrive && scene && scene.projectId === key && !waiting) setArrive(false)
+  }, [arrive, scene, key, waiting])
+  // Say where a new question is when its card is out of sight.
+  const asked = projects.flatMap((r) => (r.questions?.waitingOnUser || []).map((id) => ({ id, project: r })))
+  const known = useRef<Set<string>>(undefined)
+  useEffect(() => {
+    if (!prefs) return
+    const fresh = asked.find(
+      ({ id, project }) => !known.current?.has(id) && (project.id !== key || system || settingsEntry),
+    )
+    if (known.current && fresh) tell('A question is waiting in ' + fresh.project.name + '.')
+    known.current = new Set(asked.map((a) => a.id))
+  }, [!!prefs, asked.map((a) => a.id).join()])
   const tags = [...new Set(projects.flatMap((p) => p.tags))].sort()
   const latest = latestSystems(systems)
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -600,6 +623,9 @@ function Home() {
                     onClick={() => open(r.id)}
                   >
                     <span>{r.name}</span>
+                    {r.questions?.waitingOnUser && (
+                      <b className="asks" role="img" aria-label="Waiting for your answer" />
+                    )}
                     <Time updated={r.updated} />
                   </button>
                 </LibraryActions>
@@ -773,6 +799,17 @@ function Home() {
                       Back to latest
                     </button>
                   </div>
+                )}
+                {question && slide < 0 && (
+                  <QuestionCard
+                    key={question.id}
+                    {...{ question, scene, change }}
+                    projectId={key}
+                    revision={rev}
+                    arrive={arrive && !linkTarget && !system && !settingsEntry}
+                    arrived={() => setArrive(false)}
+                    focus={(r, below) => canvas.current?.focus(r, below)}
+                  />
                 )}
                 {drawer === 'plugins' && (
                   <Plugins

@@ -207,6 +207,7 @@ export type Prefs = {
   disabledStarters?: string[]
   hosted: Record<string, string>
   port: number
+  project?: string
 }
 export type Selection = { projectId: string; revision: number }
 export function applyTheme(p: Prefs) {

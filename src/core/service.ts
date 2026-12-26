@@ -6,6 +6,9 @@ import {
   failure,
   item,
   tools,
+  answer,
+  owner,
+  type Question,
   type Grant,
   type Args,
   type Tool,
@@ -15,6 +18,7 @@ import {
 import { bounds, place, overlaps } from './geometry'
 import { Store, page, changed, unique, ref, checkSystemChange } from './store'
 import { hash, json, bytes, MAX } from './files'
+import { answerWait, nextStep, optionItems, status } from './questions'
 import { addStarter, starterFiles } from './starter'
 import { version } from '../../package.json'
 import { bundleApproved, isRecord } from './components'
@@ -52,6 +56,7 @@ const writes = new Set([
   'asset_put',
   'revision_restore',
   'comment_write',
+  'question_ask',
   'project_import',
   'system_import',
   'plugin_apply',
@@ -88,7 +93,7 @@ export function allow(g: Grant, tool: Tool, a: any) {
   if (tool === 'plugin_guide' || (tool === 'plugin_call' && a.draft)) need('write')
   if (tool === 'project_import' || (tool === 'project_manage' && ['create', 'duplicate'].includes(a.action)))
     check(!g.projects, 'Cannot create outside the project grant', 'FORBIDDEN')
-  if (tool === 'comment_write') need('review')
+  if (tool === 'comment_write' || tool === 'question_ask') need('review')
   else if (writes.has(tool)) need('write')
   if (tool === 'project_export') need('export')
 }
@@ -158,14 +163,14 @@ export class Service {
     if (starterFiles(s)) return prefs.disabledStarters?.includes(s.digest) ? 'disabled' : 'built-in'
     return bundleApproved(prefs.approved, s) ? 'approved' : 'needs-approval'
   }
-  call(tool: Tool, args: unknown, g: Grant, crop?: Buffer): any {
+  call(tool: Tool, args: unknown, g: Grant, crop?: Buffer, signal?: AbortSignal): any {
     check(!this.busy, 'Workspace is moving', 'BUSY')
     check(Object.hasOwn(schemas, tool), 'Unknown command')
     const a = schemas[tool].parse(args) as any
     allow(g, tool, a)
     const db = this.store,
       key = a.projectId
-    if (!writes.has(tool) || a.preview) return this.read(tool, a, g)
+    if (!writes.has(tool) || a.preview) return this.read(tool, a, g, signal)
     let notify = false
     const started = performance.now()
     const result = db.transaction(() => {
@@ -194,22 +199,25 @@ export class Service {
     if (notify) this.changed?.(tool, key || result.id)
     return result
   }
-  read(tool: Tool, a: any, g: Grant): any {
+  read(tool: Tool, a: any, g: Grant, signal?: AbortSignal): any {
     const db = this.store,
       key = a.projectId,
       viewKey = g.id + ':' + key
     if (key) db.getProject(key)
     switch (tool) {
-      case 'workmat_link': {
-        const url = workmatLink(db, a)
-        return { url, ...(this.linkOrigin && { web: this.linkOrigin + url.slice('workmat:/'.length) }) }
-      }
+      case 'workmat_link':
+        return this.link(a)
       case 'workmat_info':
         return {
           version,
           protocol: 'workmat/1',
           sequence: db.sequence,
           permissions: g,
+          questions: g.rights.includes('read')
+            ? [...db.pending()]
+                .filter(([projectId]) => !g.projects || g.projects.includes(projectId))
+                .map(([projectId, pending]) => ({ projectId, ...pending }))
+            : undefined,
           limits: { items: 10000, operations: 2000, assetBytes: MAX, sceneBytes: 16000000 },
           ...(g.rights.includes('read') && g.rights.includes('write')
             ? {
@@ -253,7 +261,19 @@ export class Service {
               paint: hash(json([html, text, paint, i.viewport || rect.slice(2), settings.system?.digest])),
             }
           })
-        return { ...settings, projectId: key, name: p.name, revision, ...page(rows, a, String(revision)) }
+        // Agents see what needs attention without a separate call.
+        const feedback = g.id !== 'desktop' && {
+          openComments: db.openComments(key) || undefined,
+          questions: db.pending(key).get(key),
+        }
+        return {
+          ...settings,
+          projectId: key,
+          name: p.name,
+          revision,
+          ...feedback,
+          ...page(rows, a, String(revision)),
+        }
       }
       case 'comment_list':
         return page(
@@ -268,6 +288,17 @@ export class Service {
           a,
           String(db.sequence),
         )
+      case 'question_list': {
+        const rows = db.questions(key).filter((q) => !a.questionId || q.id === a.questionId)
+        check(!a.questionId || rows.length, 'Unknown question', 'NOT_FOUND')
+        check(!a.wait || a.questionId, 'Supply questionId to wait for an answer')
+        if (a.wait && status(rows[0]) === 'waiting')
+          return this.untilAnswered(a.questionId, g.label, signal).then(() =>
+            this.read(tool, { ...a, wait: false }, g),
+          )
+        const { items, cursor } = page(rows, a, String(db.sequence))
+        return { items: items.map((q) => this.describe(key, q)), cursor }
+      }
       case 'comment_context': {
         const ctx = db.context(key, a.commentId)
         return this.preview ? this.preview(tool, { ...a, ctx }, g.id) : ctx
@@ -436,6 +467,122 @@ export class Service {
         }
         return { status: job.status, result: job.result }
       }
+    }
+  }
+  private link(a: Args<'workmat_link'>) {
+    const url = workmatLink(this.store, a)
+    return { url, ...(this.linkOrigin && { web: this.linkOrigin + url.slice('workmat:/'.length) }) }
+  }
+  private ask(a: Args<'question_ask'>, g: Grant) {
+    const db = this.store,
+      key = a.projectId
+    check(a.question && a.why && a.options, 'Supply question, why and options')
+    check(new Set(a.options).size === a.options.length, 'Each option must be a different item')
+    const [open] = db.pending(key).get(key)?.waitingOnUser || []
+    check(
+      !open,
+      'This project has an open question. Read it with question_list. Close it if the user answered in chat.',
+      'QUESTION_OPEN',
+      { questionId: open },
+    )
+    const { revision } = db.getProject(key),
+      items = place(db.scene(key))
+    for (const option of a.options)
+      check(
+        items.some((i) => i.id === option && !i.hidden),
+        'Unknown or hidden option ' + option,
+      )
+    const q = db.writeQuestion(key, {
+      id: randomUUID(),
+      question: a.question,
+      why: a.why,
+      options: a.options,
+      revision,
+      author: g.label,
+      created: Date.now(),
+    })
+    return { questionId: q.id, status: 'waiting', ...this.link({ projectId: key }), next: nextStep(q) }
+  }
+  private closeQuestion(a: Args<'question_ask'>, g: Grant) {
+    const q = this.store.questions(a.projectId).find((q) => q.id === a.questionId)
+    check(q, 'Unknown question', 'NOT_FOUND')
+    check(!q.closed, 'This question is closed')
+    // Only the user can answer. A note records an answer they gave somewhere else.
+    check(
+      q.answer || a.note,
+      'The user has not answered here. Add a note that says why you are closing this.',
+    )
+    q.closed = { by: g.label, at: Date.now(), note: a.note }
+    this.store.writeQuestion(a.projectId, q)
+    this.settle(q.id)
+    return { questionId: q.id, status: 'closed' }
+  }
+  // Only the desktop window calls this. No tool can answer a question.
+  answer(projectId: string, questionId: string, input: unknown) {
+    check(!this.busy, 'Workspace is moving', 'BUSY')
+    const db = this.store
+    const q = db.questions(projectId).find((q) => q.id === questionId)
+    check(q, 'Unknown question', 'NOT_FOUND')
+    check(status(q) === 'waiting', 'This question is no longer open')
+    const given = answer.parse(input)
+    check(!given.picked || q.options.includes(given.picked), 'Unknown option')
+    db.transaction(() => {
+      db.writeQuestion(projectId, { ...q, answer: { ...given, at: Date.now() } })
+      db.run(
+        'INSERT INTO events(kind,subject,actor,created) VALUES(?,?,?,?)',
+        'question_answer',
+        projectId,
+        owner.label,
+        Date.now(),
+      )
+    })
+    this.changed?.('question_answer', projectId)
+    return { received: this.settle(questionId) }
+  }
+  // Agents that are waiting for an answer now.
+  private waiting = new Map<string, Map<() => void, string>>()
+  private settle(questionId: string) {
+    const agents = [...(this.waiting.get(questionId) || [])]
+    for (const [done] of agents) done()
+    return unique(agents.map(([, label]) => label))
+  }
+  private untilAnswered(questionId: string, label: string, signal?: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      const agents = this.waiting.get(questionId) || new Map<() => void, string>()
+      this.waiting.set(questionId, agents)
+      const done = () => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', done)
+        agents.delete(done)
+        if (!agents.size) this.waiting.delete(questionId)
+        resolve()
+      }
+      const timer = setTimeout(done, answerWait)
+      timer.unref?.()
+      agents.set(done, label)
+      // The agent left or cancelled the call.
+      if (signal?.aborted) done()
+      else signal?.addEventListener('abort', done)
+    })
+  }
+  private describe(key: string, q: Question) {
+    const db = this.store,
+      state = status(q)
+    if (state === 'closed') return { ...q, status: state }
+    const asked = db.scene(key, q.revision),
+      now = db.scene(key),
+      ids = new Set([...optionItems(asked, q.options), ...optionItems(now, q.options)].map((i) => i.id))
+    return {
+      ...q,
+      status: state,
+      // Options that were edited, moved or removed after the question.
+      changed: changed(asked, now).ids.filter((id) => ids.has(id)),
+      comments: db
+        .threads(key)
+        .filter((t) => !t.done && t.itemId && ids.has(t.itemId))
+        .map(({ id, itemId, body, local, elementId }) => ({ commentId: id, itemId, body, local, elementId })),
+      ...(state === 'waiting' && this.link({ projectId: key })),
+      next: nextStep(q),
     }
   }
   private pluginRow(id: string) {
@@ -748,6 +895,8 @@ export class Service {
       }
       case 'comment_write':
         return db.comment(a, g, crop)
+      case 'question_ask':
+        return a.action === 'close' ? this.closeQuestion(a, g) : this.ask(a, g)
       case 'system_apply': {
         const old = db.draft(a.manifest.id)
         check((old?.draft || 0) === a.baseDraft, 'Draft changed', 'REVISION_CONFLICT')

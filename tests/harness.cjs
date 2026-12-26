@@ -19,6 +19,15 @@ function adapter(profile, token) {
     env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
   }
 }
+async function watch(page) {
+  // Let Electron drive prefers-color-scheme. Playwright normally forces light media.
+  await page.emulateMedia({ colorScheme: null })
+  page.setDefaultTimeout(5500)
+  page.on('pageerror', (e) => console.log('renderer error', e))
+  page.on('console', (l) => {
+    if (l.type() === 'error') console.log('renderer log', l.text().slice(0, 200))
+  })
+}
 async function setup({ labels = ['Author', 'Reviewer'], grants = [], launchArgs = [] } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'wm-test-'))
   const ws = new Workspace(profile)
@@ -53,14 +62,9 @@ async function setup({ labels = ['Author', 'Reviewer'], grants = [], launchArgs 
       return { result, shouldReEncrypt: false }
     }
   })
-  const page = await app.firstWindow()
-  // Let Electron drive prefers-color-scheme. Playwright normally forces light media.
-  await page.emulateMedia({ colorScheme: null })
-  page.setDefaultTimeout(5500)
-  page.on('pageerror', (e) => console.log('renderer error', e))
-  page.on('console', (l) => {
-    if (l.type() === 'error') console.log('renderer log', l.text().slice(0, 200))
-  })
+  // An agent starts Workmat without a window.
+  const page = launchArgs.includes('--service') ? undefined : await app.firstWindow()
+  if (page) await watch(page)
   const clients = []
   async function connect(i) {
     const client = new Client({ name: 'wm-test-' + i, version: '1.0' })
@@ -85,4 +89,4 @@ async function setup({ labels = ['Author', 'Reviewer'], grants = [], launchArgs 
   }
   return { app, profile, tokens, token: tokens[0], page, connect, close, sys }
 }
-module.exports = { setup, adapter }
+module.exports = { setup, adapter, watch }

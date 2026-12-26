@@ -9,6 +9,8 @@ import {
   digest,
   thread,
   scene,
+  question,
+  type Question,
   type Thread,
   type Scene,
   type Grant,
@@ -42,7 +44,9 @@ export type Project = z.infer<typeof metadata> & {
   updated: number
   archived: boolean
   system?: Ref
+  questions?: Pending
 }
+type Pending = { waitingOnUser?: string[]; answered?: string[] }
 export const ref = (s: Ref) => ({ id: s.id, version: s.version, digest: s.digest })
 export const unique = (tags: string[]) => [
   ...new Map(tags.map((t) => [t.trim().toLowerCase(), t.trim()])).values(),
@@ -129,6 +133,7 @@ export class Store {
   CREATE TABLE IF NOT EXISTS tags(tag TEXT, project TEXT, PRIMARY KEY(tag,project));
   CREATE TABLE IF NOT EXISTS revisions(project TEXT,revision INTEGER,summary TEXT,actor TEXT,created INTEGER,data TEXT,PRIMARY KEY(project,revision));
   CREATE TABLE IF NOT EXISTS threads(project TEXT,id TEXT,data TEXT,PRIMARY KEY(project,id));
+  CREATE TABLE IF NOT EXISTS questions(project TEXT,id TEXT,data TEXT,PRIMARY KEY(project,id));
   CREATE TABLE IF NOT EXISTS systems(id TEXT,version TEXT,digest TEXT UNIQUE,data TEXT,updated INTEGER,archived INTEGER DEFAULT 0,PRIMARY KEY(id,version));
   CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,data TEXT);
   CREATE TABLE IF NOT EXISTS assets(id TEXT,scope TEXT,name TEXT,mime TEXT,size INTEGER,PRIMARY KEY(id,scope));
@@ -184,6 +189,7 @@ export class Store {
       a.archived ? 1 : 0,
       ...(a.tag ? [a.tag.toLowerCase()] : []),
     )
+    const pending = this.pending()
     const projects = rows
       .filter((p) => !g.projects || g.projects.includes(p.id))
       .map((p) => ({
@@ -191,6 +197,7 @@ export class Store {
         tags: JSON.parse(p.tags),
         archived: !!p.archived,
         system: p.system ? JSON.parse(p.system) : undefined,
+        questions: pending.get(p.id),
       }))
       .filter((p) => query.every((q: string) => [p.name, ...p.tags].some((t) => t.toLowerCase().includes(q))))
     return page(projects, a, String(this.sequence))
@@ -381,6 +388,39 @@ export class Store {
     this.run('INSERT OR REPLACE INTO threads VALUES(?,?,?)', key, t.id, JSON.stringify(thread.parse(t)))
     this.run('UPDATE projects SET updated=? WHERE id=?', Date.now(), key)
     return t
+  }
+  questions(key: string): Question[] {
+    return this.all('SELECT data FROM questions WHERE project=? ORDER BY rowid DESC', key).map((r) =>
+      JSON.parse(r.data),
+    )
+  }
+  writeQuestion(key: string, q: Question) {
+    this.run(
+      'INSERT INTO questions VALUES(?,?,?) ON CONFLICT(project,id) DO UPDATE SET data=excluded.data',
+      key,
+      q.id,
+      JSON.stringify(question.parse(q)),
+    )
+    this.run('UPDATE projects SET updated=? WHERE id=?', Date.now(), key)
+    return q
+  }
+  openComments(key: string): number {
+    return this.one("SELECT count(*) n FROM threads WHERE project=? AND NOT json_extract(data,'$.done')", key)
+      .n
+  }
+  // Question IDs that need the user or an agent, by project.
+  pending(key?: string) {
+    const rows = this.all(
+      `SELECT q.project,q.id,json_extract(q.data,'$.answer') IS NOT NULL AS answered FROM questions q JOIN projects p ON p.id=q.project WHERE p.archived=0 AND json_extract(q.data,'$.closed') IS NULL ${key ? 'AND q.project=?' : ''} ORDER BY q.rowid DESC`,
+      ...(key ? [key] : []),
+    )
+    const found = new Map<string, Pending>()
+    for (const { project, id, answered } of rows) {
+      const entry = found.get(project) || {}
+      ;(entry[answered ? 'answered' : 'waitingOnUser'] ??= []).push(id)
+      found.set(project, entry)
+    }
+    return found
   }
   comment(a: any, g: Grant, crop?: Buffer) {
     const key = a.projectId,

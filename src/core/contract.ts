@@ -97,6 +97,29 @@ export const thread = z.strictObject({
     .max(5000),
 })
 export type Thread = z.infer<typeof thread>
+const sentence = z.string().trim().min(1).max(500)
+const answered = {
+  choice: z.enum(['pick', 'none', 'decide']),
+  picked: id.optional(),
+  reason: z.string().trim().min(1).max(4000).optional(),
+}
+export const answer = z
+  .strictObject(answered)
+  .refine((a) => (a.choice === 'pick') === !!a.picked, 'Choose one option')
+  .refine((a) => a.choice !== 'none' || a.reason, 'Say what is wrong with the options')
+export const question = z.strictObject({
+  id,
+  question: sentence,
+  why: sentence,
+  options: z.array(id).min(2).max(8),
+  revision: rev,
+  author: name,
+  created: z.number(),
+  answer: z.strictObject({ ...answered, at: z.number() }).optional(),
+  closed: z.strictObject({ by: name, at: z.number(), note: sentence.optional() }).optional(),
+})
+export type Answer = z.infer<typeof answer>
+export type Question = z.infer<typeof question>
 const project = { projectId: id },
   read = { ...project, revision: rev.optional() },
   request = { requestId: id },
@@ -122,7 +145,7 @@ const view = {
 const defs = <T extends Record<string, [string, z.ZodRawShape]>>(x: T) => x
 export const tools = defs({
   workmat_info: [
-    'Get limits, capabilities, permissions, local HTML inbox and workspace status. Use workmat_link for desktop links.',
+    'Get limits, capabilities, permissions, local HTML inbox and workspace status. Lists questions that have an answer or wait for the user. Use workmat_link for desktop links.',
     {},
   ],
   workmat_link: [
@@ -217,6 +240,23 @@ export const tools = defs({
   comment_context: [
     'Read the original and current location, revision, changed state, nearby items and crops. On a video, thread.time is the frame in seconds and the current image is that whole frame.',
     { ...project, commentId: id },
+  ],
+  question_ask: [
+    'Ask the user to choose between 2 to 8 options on the canvas. Decide yourself by default. Ask only if the user asked for multiple options. Otherwise all of these must be true: the options lead in clearly different directions, nothing in the request, design system, comments or past answers settles it, and a wrong guess means redoing real work. Never ask about colors, spacing, wording or whether something looks good. Create the options side by side first. Each option is an item ID. Use a group for a desktop and mobile pair. A project can have one open question. Use action:close with questionId after you act on an answer, or with a note if the user answered in chat.',
+    {
+      ...project,
+      action: z.enum(['ask', 'close']).optional(),
+      question: sentence.optional(),
+      why: sentence.optional().describe('Shown to the user. Say what you could not settle yourself.'),
+      options: z.array(id).min(2).max(8).optional(),
+      questionId: id.optional(),
+      note: sentence.optional(),
+      requestId: id.optional(),
+    },
+  ],
+  question_list: [
+    'List questions, newest first, with the answer, the reason, open comments on the options and the next step. Act on an answered question even if another agent asked it. Pass questionId and wait:true to wait up to 45 seconds for the user.',
+    { ...project, ...page, questionId: id.optional(), wait: z.boolean().optional() },
   ],
   system_guide: [
     'Read before creating a design system. Includes schemas, a component checklist, the optional starter bundle and examples.',

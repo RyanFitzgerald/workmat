@@ -9,10 +9,13 @@ import { check, failure, type Tool, type Grant } from '../core/contract'
 import { Service, toolsFor } from '../core/service'
 import { endpoint, ensureSocketDirectory } from './relay'
 
+// Clients can show this to an agent that does not have the Workmat skill.
+const instructions =
+  'Workmat is a local canvas where the user reviews visual work. Before you change a project, check for open comments and answered questions. workmat_info and scene_read list them. Tell the user once about a question that is waiting for them. Make design decisions yourself. See question_ask for the few cases where you may ask.'
 export function server(service: Service, grant: () => Grant | undefined) {
-  const server = new Server({ name: 'workmat', version }, { capabilities: { tools: {} } })
+  const server = new Server({ name: 'workmat', version }, { capabilities: { tools: {} }, instructions })
   server.setRequestHandler('tools/list', async () => ({ tools: toolsFor(grant()) as any }))
-  server.setRequestHandler('tools/call', async (req) => {
+  server.setRequestHandler('tools/call', async (req, { mcpReq }) => {
     try {
       const g = grant()
       check(
@@ -20,7 +23,13 @@ export function server(service: Service, grant: () => Grant | undefined) {
         'Open Settings → Agent access in Workmat. Check the connection and restart the client.',
         'UNAUTHORIZED',
       )
-      const response = await service.call(req.params.name as Tool, req.params.arguments || {}, g)
+      const response = await service.call(
+        req.params.name as Tool,
+        req.params.arguments || {},
+        g,
+        undefined,
+        mcpReq.signal,
+      )
       const result = { ...response }
       const content: any[] = []
       if (req.params.name === 'job_get' && result.result) result.result = { ...result.result }

@@ -814,3 +814,165 @@ test('a plugin never gets more access than its caller, its manifest or its proje
     code: 'FORBIDDEN',
   })
 })
+function asked(t) {
+  const box = sandbox(t),
+    { create, call } = box,
+    projectId = create('Pricing')
+  const agent = { ...owner, id: 'claude', label: 'Claude Code' }
+  const page = (id, x, extra) => ({
+    op: 'create',
+    kind: 'html',
+    id,
+    rect: [x, 0, 400, 300],
+    html: id,
+    ...extra,
+  })
+  const edit = (operations, client = agent) =>
+    call(
+      'scene_apply',
+      {
+        projectId,
+        baseRevision: call('scene_read', { projectId }).revision,
+        requestId: 'edit-' + Math.random().toString(36).slice(2),
+        operations,
+      },
+      client,
+    )
+  edit([
+    page('cards', 0),
+    page('table', 500),
+    { op: 'create', kind: 'group', id: 'pair', rect: [1000, 0, 900, 300] },
+    page('wide', 0, { parent: 'pair' }),
+    page('small', 500, { parent: 'pair' }),
+  ])
+  const ask = (args = {}, client = agent) =>
+    call(
+      'question_ask',
+      {
+        projectId,
+        question: 'Cards or table?',
+        why: 'The brief fits both.',
+        options: ['cards', 'table'],
+        ...args,
+      },
+      client,
+    )
+  const read = (questionId, client = agent) =>
+    call('question_list', { projectId, questionId }, client).items[0]
+  return { ...box, projectId, agent, edit, ask, read }
+}
+test('a question reaches the user and any agent can use the answer', async (t) => {
+  const { call, service, projectId, agent, edit, ask, read } = asked(t)
+  const codex = { ...agent, id: 'codex', label: 'Codex' }
+  const changes = []
+  service.changed = (kind) => changes.push(kind)
+  const { questionId, status, url } = ask()
+  assert.equal(status, 'waiting')
+  assert.equal(url, 'workmat://project/' + projectId)
+  assert.throws(() => ask({}, codex), { code: 'QUESTION_OPEN', detail: { questionId } })
+  const waiting = { waitingOnUser: [questionId] }
+  assert.deepEqual(call('workmat_info', {}, codex).questions, [{ projectId, ...waiting }])
+  assert.deepEqual(call('project_list', {}, codex).items[0].questions, waiting)
+  assert.deepEqual(call('scene_read', { projectId }, codex).questions, waiting)
+
+  const comment = call('comment_write', {
+    projectId,
+    action: 'add',
+    area: [10, 10, 80, 40],
+    body: 'Too loud',
+  })
+  call('comment_write', { projectId, action: 'add', area: [5000, 0, 10, 10], body: 'Elsewhere' })
+  assert.equal(call('scene_read', { projectId }, codex).openComments, 2)
+  edit([{ op: 'patch', id: 'table', find: 'table', replace: 'edited' }])
+
+  const wait = call('question_list', { projectId, questionId, wait: true }, agent)
+  const answer = { choice: 'pick', picked: 'cards', reason: 'The table feels like software' }
+  assert.deepEqual(service.answer(projectId, questionId, answer), { received: ['Claude Code'] })
+  const [heard] = (await wait).items
+  assert.equal(heard.status, 'answered')
+  assert.equal(heard.answer.picked, 'cards')
+  assert.deepEqual(heard.changed, ['table'])
+  assert.deepEqual(
+    heard.comments.map((c) => [c.commentId, c.itemId, c.body]),
+    [[comment.id, 'cards', 'Too loud']],
+  )
+  assert.match(heard.next, /Remove the other options/)
+  assert(changes.includes('question_ask') && changes.includes('question_answer'))
+  assert.throws(() => service.answer(projectId, questionId, answer), /no longer open/)
+
+  // Another agent finds it, acts on it and closes it.
+  assert.deepEqual(call('scene_read', { projectId }, codex).questions, { answered: [questionId] })
+  assert.equal(read(questionId, codex).answer.reason, answer.reason)
+  call('question_ask', { projectId, action: 'close', questionId }, codex)
+  assert.equal(call('scene_read', { projectId }, codex).questions, undefined)
+  assert.equal(read(questionId).closed.by, 'Codex')
+  const second = ask({ options: ['cards', 'pair'] }).questionId
+  assert.deepEqual(
+    call('question_list', { projectId }, agent).items.map((q) => [q.id, q.status]),
+    [
+      [second, 'waiting'],
+      [questionId, 'closed'],
+    ],
+  )
+  // A comment on a page inside a group belongs to that option.
+  call('comment_write', { projectId, action: 'add', area: [1510, 10, 20, 20], body: 'Use this one' })
+  assert.deepEqual(
+    read(second).comments.map((c) => c.itemId),
+    ['cards', 'small'],
+  )
+})
+test('question limits, access and answers the user gives in chat', async (t) => {
+  const { call, service, projectId, agent, edit, ask, read } = asked(t)
+  const reader = { ...agent, id: 'reader', rights: ['read'] },
+    outsider = { ...agent, id: 'other', projects: ['elsewhere'] }
+  assert.throws(() => ask({ options: ['cards'] }))
+  assert.throws(() => ask({ options: ['cards', 'cards'] }), /different item/)
+  assert.throws(() => ask({ options: ['cards', 'missing'] }), /Unknown or hidden/)
+  assert.throws(() => ask({ why: undefined }), /Supply question, why and options/)
+  assert.throws(() => ask({}, reader), { code: 'FORBIDDEN' })
+  assert.throws(() => ask({}, outsider), { code: 'FORBIDDEN' })
+  const { questionId } = ask()
+  assert.equal(read(questionId, reader).status, 'waiting')
+  assert.throws(() => read(questionId, outsider), { code: 'FORBIDDEN' })
+  assert.deepEqual(call('workmat_info', {}, outsider).questions, [])
+  assert.throws(() => call('question_list', { projectId, wait: true }), /Supply questionId/)
+  // No tool can answer. Closing an open question needs a note, which never counts as a choice.
+  assert.throws(() => call('question_ask', { projectId, questionId, answer: { choice: 'decide' } }, agent))
+  assert.throws(() => call('question_ask', { projectId, action: 'close', questionId }, agent), /Add a note/)
+  for (const bad of [
+    { choice: 'pick' },
+    { choice: 'pick', picked: 'pair' },
+    { choice: 'none' },
+    { choice: 'decide', picked: 'cards' },
+  ])
+    assert.throws(() => service.answer(projectId, questionId, bad), JSON.stringify(bad))
+
+  // An agent that disconnects no longer counts as waiting.
+  const gone = new AbortController()
+  const left = service.call(
+    'question_list',
+    { projectId, questionId, wait: true },
+    agent,
+    undefined,
+    gone.signal,
+  )
+  gone.abort()
+  assert.equal((await left).items[0].status, 'waiting')
+  edit([{ op: 'remove', id: 'table' }])
+  assert.deepEqual(read(questionId).changed, ['table'])
+  call('question_ask', { projectId, action: 'close', questionId, note: 'Chose cards in chat' }, agent)
+  const closed = read(questionId)
+  assert.deepEqual(
+    [closed.status, closed.answer, closed.closed.note],
+    ['closed', undefined, 'Chose cards in chat'],
+  )
+  assert.throws(() => service.answer(projectId, questionId, { choice: 'decide' }), /no longer open/)
+
+  const next = ask({ options: ['cards', 'pair'] }).questionId
+  assert.deepEqual(service.answer(projectId, next, { choice: 'none', reason: 'Both feel flat' }), {
+    received: [],
+  })
+  assert.match(read(next).next, /rejected every option/)
+  call('project_manage', { projectId, action: 'archive' })
+  assert.deepEqual(call('workmat_info', {}, agent).questions, [])
+})

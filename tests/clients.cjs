@@ -77,7 +77,7 @@ async function run() {
     })
     const count = Object.keys(result.find((item) => item.name === 'workmat')?.tools || {}).length
     console.log('Codex tool discovery', count)
-    assert.equal(count, 35)
+    assert.equal(count, 37)
     // Check just the test server, from the normal home directory. Preserve Claude's folder trust checks.
     const check = spawnSync('claude', ['mcp', 'get', 'workmat'], {
       ...options,

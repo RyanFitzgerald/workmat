@@ -66,7 +66,7 @@ npm start
 
 A Mac app from [Releases](https://github.com/RyanFitzgerald/workmat/releases) downloads updates automatically. To check sooner, select the arrow at the bottom right of the **Settings** sidebar. If an update is available, select **Download**. You can also select **File → Check for Updates…** to check and download in one step.
 
-When the update is ready, select **Restart now** or **Later**. If you select **Later**, you can select **Restart** in Settings at any time. Workmat also installs the update the next time it quits.
+When the update is ready, select **Restart now** or **Later**. If you select **Later**, you can select **Restart** in Settings or **Restart to update** in the menu bar at any time. Workmat also installs the update the next time it quits. Closing the window does not quit Workmat.
 
 If you built Workmat yourself, quit Workmat and close connected clients. Extract a fresh source ZIP into a new folder, or run `git pull --ff-only` in your Git checkout. Run `npm ci` again.
 
@@ -84,7 +84,7 @@ Select **Load example projects** and open **Roam website**. You can do this with
 ## Connect an agent
 
 1. Open **Settings → Agent access → New connection**. Choose Claude Code, Codex, Cursor, or VS Code. For another MCP client, use [manual setup](docs/MCP.md#manual-setup).
-2. Check the destination and permissions. For the task below, allow **View projects**, **Edit projects**, and **Review comments** for **All projects**. Allow **Read systems** for the Workmat design system.
+2. Check the destination and permissions. For the task below, allow **View projects**, **Edit projects**, and **Review comments and ask questions** for **All projects**. Allow **Read systems** for the Workmat design system.
 3. Select **Connect**. In **Agent access → Workmat skill**, select **Install** beside your agent if you want the included instructions. This step is optional.
 4. Restart the client. Approve the server in the client if it asks. Ask the agent to try this task.
 
@@ -95,6 +95,16 @@ After you add a comment, ask the agent to read it, update the page, and resolve 
 [Connection screen](docs/screenshots/connect-codex.png) · [Tool reference](docs/MCP.md) · [Optional agent skill](skills/workmat/SKILL.md)
 
 **Privacy** — Your agent can send content to its provider. Limit each connection to the projects and tools it needs. Keep connection details private. Review component code before you approve it. See [Security](SECURITY.md).
+
+### Choose between options
+
+Ask your agent for a few options. It places them side by side and [asks you to choose](docs/screenshots/question.png). Select a version, add a reason if you want, and select **Send answer**. To mark a detail, press **C** and comment on it first. You can also reject every version or let the agent decide.
+
+A dot in the sidebar and a count in the menu bar show a question that waits for you. If your agent has stopped, tell it to continue. Any agent with access to the project can use your answer.
+
+## Keep Workmat running
+
+Close the window and Workmat keeps running, so agents can still use it. Select the Workmat icon in the macOS menu bar or the Windows system tray to open it again. Select **Quit completely** there to stop it and disconnect your agents. On a Mac, **⌘Q** does the same. The next time an agent connects, it starts Workmat in the background.
 
 ## Use plugins
 

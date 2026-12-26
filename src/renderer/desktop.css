@@ -432,3 +432,135 @@ dialog p {
   min-width: 0;
   accent-color: var(--accent);
 }
+
+#question {
+  position: absolute;
+  bottom: 86px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 110px);
+  overflow: auto;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 5px 24px #07161021;
+}
+#question.small {
+  width: auto;
+  height: 36px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--accent);
+}
+#question > .row small {
+  margin-right: auto;
+}
+#question small {
+  font-size: 12px;
+  color: var(--muted);
+}
+#question h2 {
+  margin: 4px 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+#question :is(h2, p) {
+  overflow-wrap: anywhere;
+}
+#question p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sub);
+}
+#question fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 8px;
+  padding: 0;
+  border: 0;
+}
+#question legend {
+  position: absolute;
+  clip-path: inset(50%);
+}
+#question label {
+  position: relative;
+  padding: 6px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+#question label:hover {
+  background: var(--hover);
+}
+#question label:has(:checked) {
+  background: var(--active);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#question label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#question label.apart {
+  margin-left: auto;
+}
+#question label input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#question form > .row {
+  margin-bottom: 8px;
+}
+#question input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#question button.primary {
+  flex: none;
+  height: 34px;
+  font-size: 13px;
+}
+#question button.primary:disabled {
+  opacity: 0.45;
+}
+/* Center the card in the canvas beside an open panel. */
+@media (min-width: 1151px) {
+  #workspace:has(#drawer) #question {
+    left: calc(50% - 158px);
+    width: min(560px, calc(100% - 347px));
+  }
+}
+body:has(#question) #notice {
+  top: 112px;
+  bottom: auto;
+}
+.asks {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+#question .textLink {
+  margin: 0;
+  color: var(--accent);
+  font-size: 12px;
+}

@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "workmat_info",
-      "description": "Get limits, capabilities, permissions, local HTML inbox and workspace status. Use workmat_link for desktop links.",
+      "description": "Get limits, capabilities, permissions, local HTML inbox and workspace status. Lists questions that have an answer or wait for the user. Use workmat_link for desktop links.",
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -972,6 +972,98 @@
         "required": [
           "projectId",
           "commentId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "question_ask",
+      "description": "Ask the user to choose between 2 to 8 options on the canvas. Decide yourself by default. Ask only if the user asked for multiple options. Otherwise all of these must be true: the options lead in clearly different directions, nothing in the request, design system, comments or past answers settles it, and a wrong guess means redoing real work. Never ask about colors, spacing, wording or whether something looks good. Create the options side by side first. Each option is an item ID. Use a group for a desktop and mobile pair. A project can have one open question. Use action:close with questionId after you act on an answer, or with a note if the user answered in chat.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "close"
+            ]
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "why": {
+            "description": "Shown to the user. Say what you could not settle yourself.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "options": {
+            "minItems": 2,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+            }
+          },
+          "questionId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "question_list",
+      "description": "List questions, newest first, with the answer, the reason, open comments on the options and the next step. Act on an answered question even if another agent asked it. Pass questionId and wait:true to wait up to 45 seconds for the user.",
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "questionId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}$"
+          },
+          "wait": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "projectId"
         ],
         "additionalProperties": false
       }

@@ -22,8 +22,10 @@ const installers = downloads.filter(({ url }) => url)
     ['update', 'Update Workmat'],
     ['review', 'Review a prototype'],
     ['plugins', 'Use plugins'],
+    ['background', 'Keep Workmat running'],
     ['connect', 'Connect an agent'],
     ['revise', 'Request a change'],
+    ['options', 'Choose between options'],
     ['systems', 'Use a design system'],
     ['export', 'Export and back up'],
   ]}
@@ -116,8 +118,9 @@ cd workmat`}</code></pre>
 
   <h2 id="update">Update Workmat</h2>
   <p>
-    A downloaded Mac app updates itself. Workmat tells you when a new version is ready. Restart then, or it
-    installs the update the next time it quits. To check sooner, select{' '}
+    A downloaded Mac app updates itself. Workmat tells you when a new version is ready. Restart then, or select{' '}
+    <strong>Restart to update</strong> in the menu bar later. Workmat also installs the update the next time it
+    quits. Closing the window does not quit it. To check sooner, select{' '}
     <strong>File → Check for Updates…</strong>
   </p>
   <p>
@@ -246,6 +249,13 @@ cd workmat`}</code></pre>
     example, the file format, and draft tests.
   </p>
 
+  <h2 id="background">Keep Workmat running</h2>
+  <p>
+    Close the window and Workmat keeps running, so agents can still use it. Select the Workmat icon in the Mac
+    menu bar or the Windows system tray to open it again. Select <strong>Quit completely</strong> there to stop
+    it and disconnect your agents. The next time an agent connects, it starts Workmat in the background.
+  </p>
+
   <h2 id="connect">Connect an agent</h2>
   <ol>
     <li>
@@ -258,7 +268,7 @@ cd workmat`}</code></pre>
     </li>
     <li>
       Select the Roam website project. Allow <strong>View projects</strong>, <strong>Edit projects</strong>,
-      and <strong>Review comments</strong>. Give the agent <strong>Read systems</strong> access to Roam.
+      and <strong>Review comments and ask questions</strong>. Give the agent <strong>Read systems</strong> access to Roam.
     </li>
     <li>
       Check the settings and select <strong>Connect</strong>. Restart the client and approve the server if
@@ -295,6 +305,23 @@ cd workmat`}</code></pre>
     Open the <strong>Revision</strong> menu and select <strong>Compare</strong> beside an earlier revision.
     Use <strong>Switch to revision</strong> to alternate between the two versions. Select{' '}
     <strong>Back to latest</strong> to finish.
+  </p>
+
+  <h2 id="options">Choose between options</h2>
+  <p>Ask for options when you want to compare a few directions.</p>
+  <blockquote>
+    Make two versions of the Roam pricing page in Workmat. Lead with photos in one and with prices in the
+    other. Ask me which one to finish.
+  </blockquote>
+  <p>
+    The agent places the versions side by side and asks its question in Workmat. Select a version, add a reason
+    if you want, and select <strong>Send answer</strong>. To mark a detail, press <kbd>C</kbd> and comment on it
+    first. Select <strong>None of these</strong> to reject them all, or <strong>You decide</strong> to leave it
+    to the agent.
+  </p>
+  <p>
+    Workmat saves your answer. If the agent has stopped, tell it to continue. Any agent with access to the
+    project can use the answer.
   </p>
 
   <h2 id="systems">Use a design system</h2>

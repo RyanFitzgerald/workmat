@@ -46,6 +46,8 @@ jobs:
           node tests/protocol.cjs
           node tests/connections.cjs
           node tests/desktop.cjs
+          node tests/tray.cjs
+          node tests/questions.cjs
           node tests/settings.cjs
           node tests/library.cjs
           node tests/components.cjs

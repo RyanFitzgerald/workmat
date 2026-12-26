@@ -34,6 +34,7 @@ import { connectionSettings, issue, unlock, manualConfiguration, revoke } from '
 import { installLauncher, pathTarget, enableCommand, type Runtime } from './launcher'
 import { listen, loopback } from './transport'
 import { relay } from './relay'
+import { createTray } from './tray'
 import { updatable, updates } from './updates'
 
 app.setName('Workmat')
@@ -58,6 +59,10 @@ let clients = 0,
   closing = false,
   idle: NodeJS.Timeout | undefined
 let updater: ReturnType<typeof updates> | undefined
+let showTray: ReturnType<typeof createTray> | undefined
+// Once the user opens Workmat, it runs until they quit. A copy that only an agent started still exits.
+let opened = false
+let lastProject: string | undefined
 // Separate profiles must never touch the account's real client configurations.
 const isolated = !!process.env.WORKMAT_PROFILE
 const runtime: Runtime = {
@@ -73,7 +78,19 @@ const emit = (data: any) => win?.webContents.send('event', data)
 function idleCheck(count = clients) {
   clients = count
   clearTimeout(idle)
-  if (!clients && !win && !http) idle = setTimeout(() => app.quit(), 20000)
+  if (!clients && !win && !http && !opened) idle = setTimeout(() => app.quit(), 20000)
+  refreshTray()
+}
+function refreshTray() {
+  if (!showTray || !service.store.db.isOpen) return
+  const state = updater?.state
+  showTray({
+    agents: clients,
+    questions: [...service.store.pending()].flatMap(([projectId, { waitingOnUser }]) =>
+      waitingOnUser ? [projectId] : [],
+    ),
+    update: state?.status === 'ready' ? state.version : undefined,
+  })
 }
 function handleHttp(port: number) {
   http?.close()
@@ -99,6 +116,7 @@ function prefs() {
     ...connectionSettings(workspace, runtime),
     version: app.getVersion(),
     updatable,
+    project: lastProject,
   }
 }
 async function importFile(file: string) {
@@ -146,7 +164,13 @@ function followLink(url: string) {
     emit({ error: 'This link is invalid or its target is unavailable in this workspace.' })
   }
 }
+function hideDock() {
+  app.dock?.hide()
+  // Electron ignores this within a second of showing the icon.
+  setTimeout(() => !win && !closing && app.dock?.hide(), 1100)
+}
 function openWindow() {
+  opened = true
   clearTimeout(idle)
   if (win) {
     win.show()
@@ -187,6 +211,8 @@ function openWindow() {
   win.on('closed', () => {
     ready = false
     win = null
+    // Keep running in the tray. Closing frees the window's memory.
+    if (!closing) hideDock()
     idleCheck()
   })
   win.loadURL('wmapp://shell/index.html')
@@ -230,6 +256,13 @@ async function local(action: string, a: any) {
       return
     case 'prefs':
       return prefs()
+    // A new window returns to this project.
+    case 'project':
+      lastProject = z.string().max(96).parse(a.id)
+      return
+    // Agents have no way to answer. Only this window can.
+    case 'answer':
+      return service.answer(a.projectId, a.questionId, a.answer)
     case 'updateState':
       return updater?.state
     case 'checkForUpdates':
@@ -720,6 +753,7 @@ async function boot() {
   service.runner = pluginRunner()
   let pending: NodeJS.Timeout | undefined
   service.changed = (kind, subject) => {
+    if (/^(question|project)_/.test(kind)) refreshTray()
     if (kind === 'scene_apply') {
       if (pending) return
       pending = setTimeout(() => {
@@ -745,6 +779,21 @@ async function boot() {
   links = linkServer(isolated ? 0 : linkPort, followLink)
   links.on('listening', () => (service.linkOrigin = 'http://127.0.0.1:' + (links!.address() as any).port))
   links.on('error', () => (links = undefined))
+  showTray = createTray(__dirname, {
+    open() {
+      openWindow()
+      app.focus({ steal: true })
+    },
+    question(projectId) {
+      followLink('workmat://project/' + projectId)
+      app.focus({ steal: true })
+    },
+    update() {
+      app.focus({ steal: true })
+      void updater?.restart()
+    },
+    quit: () => app.quit(),
+  })
   if (!serviceOnly || pendingLink) openWindow()
   else {
     app.dock?.hide()
@@ -759,9 +808,13 @@ async function boot() {
     ? updates(
         () => win,
         () => clients,
-        (updateState) => emit({ updateState }),
+        (updateState) => {
+          emit({ updateState })
+          refreshTray()
+        },
       )
     : undefined
+  refreshTray()
   const menu = Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
     {

@@ -67,11 +67,11 @@ For a client that needs a URL, select **Other client → Use a bearer token for 
 
 ## Protocol versions
 
-Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/migration/upgrade-to-v2) to serve the 2026-07-28 protocol and the 2025-11-25 initialization flow over stdio and Streamable HTTP. The two transports share one tool contract and access policy. A full-access connection can discover 35 tools. A restricted connection receives only applicable tools. For example, a read-only agent sees no scene edits. A connection to one project cannot create or duplicate projects. Each call checks its arguments, scope and current permissions again.
+Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/migration/upgrade-to-v2) to serve the 2026-07-28 protocol and the 2025-11-25 initialization flow over stdio and Streamable HTTP. The two transports share one tool contract and access policy. A full-access connection can discover 37 tools. A restricted connection receives only applicable tools. For example, a read-only agent sees no scene edits. A connection to one project cannot create or duplicate projects. Each call checks its arguments, scope and current permissions again.
 
 ## Tool groups
 
-[All 35 tools and their input schemas](schemas/mcp-tools.json) come from the same contract as the server. A call returns structured data and text. Captures use MCP image blocks. If `isError` is true, read the error code and detail in the text block.
+[All 37 tools and their input schemas](schemas/mcp-tools.json) come from the same contract as the server. A call returns structured data and text. Captures use MCP image blocks. If `isError` is true, read the error code and detail in the text block.
 
 | Task | Tools |
 | --- | --- |
@@ -79,12 +79,34 @@ Workmat uses the [TypeScript SDK v2](https://ts.sdk.modelcontextprotocol.io/v2/m
 | Inspect or change the canvas | `scene_read`, `scene_apply`, `asset_put`, `asset_read` |
 | Review versions | `revision_list`, `revision_diff`, `revision_restore` |
 | Handle feedback | `comment_list`, `comment_context`, `comment_write` |
+| Let the user choose | `question_ask`, `question_list` |
 | Create and manage a system | `system_guide`, `system_list`, `system_read`, `system_apply`, `system_publish` |
 | Compare and link versions | `system_diff`, `system_bind` |
 | Check the result | `render`, `inspect`, `preview_interact`, `job_get` |
 | Control a private view | `view_get`, `view_set` |
 | Exchange files | `project_import`, `project_export`, `system_import`, `system_export` |
 | Run or make a plugin | `plugin_list`, `plugin_call`, `plugin_guide`, `plugin_apply` |
+
+## Questions
+
+An agent can ask the user to choose between 2 to 8 options on the canvas. The tool description tells agents to decide by themselves unless the user asked for options, or the options lead in clearly different directions and a wrong guess means redoing real work.
+
+```json
+{
+  "projectId": "studio",
+  "question": "Cards or a comparison table?",
+  "why": "The brief asks for a simple page and for every detail.",
+  "options": ["cards", "table"]
+}
+```
+
+1. The agent creates the options and calls `question_ask`. Each option is an item ID. Use a group for a desktop and mobile pair. A project can have one question that waits for the user. A second one returns `QUESTION_OPEN`.
+2. The agent gives the user the returned link. `question_list` with `questionId` and `wait:true` waits up to 45 seconds for the answer. The agent can call it again or finish its turn.
+3. In Workmat, the user picks an option, rejects them all or leaves the choice to the agent. **No tool can answer a question.**
+4. `question_list` returns the `answer`, the open `comments` on the options, and `changed`, which lists options that were edited after the question. `next` says what to do.
+5. The agent acts on the answer and calls `question_ask` with `action:"close"` and `questionId`. If the user answered in chat, it adds a `note`.
+
+Workmat saves the answer for any agent with access to the project. `workmat_info`, `project_list` and `scene_read` list the question IDs under `waitingOnUser` and `answered`. `scene_read` also counts `openComments`. To ask or close a question, a connection needs **Review comments and ask questions**. To read one, it needs **View projects**. Copies and exports of a project do not include its questions.
 
 ## Plugins
 

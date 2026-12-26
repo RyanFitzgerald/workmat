@@ -53,6 +53,21 @@ writeFileSync(
   ),
 )
 
+// The macOS menu bar needs a transparent shape. Other systems show the app icon.
+const shape = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -30 156 156">${mark.replace(/fill="[^"]*"/, 'fill="#000"')}</svg>`
+for (const [name, source, width] of [
+  ['trayTemplate', shape, 18],
+  ['tray', svg, 16],
+])
+  for (const [suffix, scale] of [
+    ['', 1],
+    ['@2x', 2],
+  ])
+    writeFileSync(
+      'dist/' + name + suffix + '.png',
+      new Resvg(source, { fitTo: { mode: 'width', value: width * scale } }).render().asPng(),
+    )
+
 writeFileSync(
   'dist/icons.js',
   readFileSync('resources/assets/icons.js', 'utf8').replace('const icons=', 'window.icons='),
