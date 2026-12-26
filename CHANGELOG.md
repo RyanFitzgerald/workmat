@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0
+## 0.2.1
 
 - **Close the window and Workmat keeps running**, so your agents can still use it. Select the Workmat icon in the menu bar to open it again, see how many agents are connected, or restart to update. Select **Quit completely** there, or press **⌘Q**, to stop Workmat and disconnect your agents.
 - **Agents can ask you to choose.** Ask for a few options, and your agent places them side by side and asks its question in Workmat. Select a version, add a reason, and select **Send answer**. You can also select **None of these** or **You decide**. The agent then finishes the version you chose. Earlier revisions keep the others.
