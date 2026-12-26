@@ -79,7 +79,6 @@ const grey = (png, x = 0.5) => {
     await p.keyboard.press('c')
     await p.waitForSelector('#canvas.comment')
     await paused(true)
-    const chosen = await time()
     // Drag past the right edge. The comment keeps the part inside the video.
     const box = await video.boundingBox()
     await p.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.25)
@@ -87,6 +86,8 @@ const grey = (png, x = 0.5) => {
     await p.mouse.move(box.x + box.width + 12, box.y + box.height * 0.75, { steps: 5 })
     await p.mouse.up()
     await p.getByPlaceholder('Leave a comment').fill('Hold this frame longer.')
+    // Read this late. On CI the time moved by 0.1 ms just after the pause.
+    const chosen = await time()
     await shot('video-comment')
     await p.getByRole('button', { name: 'Comment', exact: true }).click()
     await p.waitForSelector('#drawer .thread.focus')
