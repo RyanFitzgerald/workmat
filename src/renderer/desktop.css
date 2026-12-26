@@ -541,12 +541,10 @@ dialog p {
 #question button.primary:disabled {
   opacity: 0.45;
 }
-/* Center the card in the canvas beside an open panel. */
-@media (min-width: 1151px) {
-  #workspace:has(#drawer) #question {
-    left: calc(50% - 158px);
-    width: min(560px, calc(100% - 347px));
-  }
+/* Keep the card beside an open panel. The widest one is 336px. */
+#workspace:has(#drawer) #question {
+  left: calc(50% - 168px);
+  width: min(560px, calc(100% - 368px));
 }
 body:has(#question) #notice {
   top: 112px;

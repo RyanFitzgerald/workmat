@@ -32,6 +32,10 @@ const table = page(
     await p.waitForTimeout(500)
     await p.screenshot({ scale: 'css', path: join(__dirname, '../test-results/screenshots', name + '.png') })
   }
+  const resize = async (width, height) => {
+    await (await app.browserWindow(p)).evaluate((win, size) => win.setContentSize(...size), [width, height])
+    await p.waitForFunction((width) => innerWidth === width, width)
+  }
   const theme = async (theme) => {
     await p.evaluate((theme) => window.workmat.local('theme', { theme }), theme)
     await p.reload()
@@ -96,6 +100,12 @@ const table = page(
 
     // Mark a detail, then pick. Claude is waiting, so it gets both at once.
     const wait = claude('question_list', { projectId: 'pricing', questionId, wait: true })
+    // Report the step that fails, not the connection that closes after it.
+    wait.catch(() => {})
+    // The comments panel opens. It must not cover the card in a small window.
+    await resize(1000, 640)
+    await card().getByText('Show all versions').click()
+    await clear()
     await p.keyboard.press('c')
     const tile = await p.locator('.tile').first().boundingBox()
     await p.mouse.move(tile.x + tile.width * 0.4, tile.y + tile.height * 0.4)
@@ -154,8 +164,7 @@ const table = page(
     await card().getByText('Some versions changed').waitFor()
     await card().getByText('Show them as they were').click()
     await p.getByText('Viewing revision 2').waitFor()
-    await (await app.browserWindow(p)).evaluate((win) => win.setContentSize(780, 620))
-    await p.waitForFunction(() => innerWidth === 780)
+    await resize(780, 620)
     await card().getByText('Show all versions').click()
     await clear()
     await shot('question-narrow')
