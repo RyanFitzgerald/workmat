@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+- **Close the window and Workmat keeps running**, so your agents can still use it. Select the Workmat icon in the menu bar to open it again, see how many agents are connected, or restart to update. Select **Quit completely** there, or press **⌘Q**, to stop Workmat and disconnect your agents.
+- **Agents can ask you to choose.** Ask for a few options, and your agent places them side by side and asks its question in Workmat. Select a version, add a reason, and select **Send answer**. You can also select **None of these** or **You decide**. The agent then finishes the version you chose. Earlier revisions keep the others.
+- Agents are told to decide small things themselves. They ask when you request options, or when versions lead to different results and your brief does not settle it. Each project has one open question at a time.
+- Workmat saves your answer. If the agent has stopped, tell it to continue, or give the project to another agent. A dot in the sidebar and a count in the menu bar show questions that wait for you.
+- Agents see how many comments are open when they read a project.
+- The **Review comments** permission is now **Review comments and ask questions**. Connections that already have it can ask questions. To stop that, select **Revoke connection** in **Settings → Agent access** and connect the agent again without this permission.
+- Restart your agents after you update so that they find the new tools. If you installed the Workmat skill, select **Replace…** beside it in **Settings → Agent access**.
+
 ## 0.1.11
 
 - On Mac, select the arrow at the bottom right of the **Settings** sidebar to check for updates. If an update is available, select **Download**. You can see the download progress and select **Restart** when you are ready. Workmat still downloads updates automatically in the background.
