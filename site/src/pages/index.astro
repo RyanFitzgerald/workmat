@@ -11,20 +11,21 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
 ---
 
 <Layout
-  title="Workmat — One canvas for you and your agents"
-  description="An open-source desktop canvas for macOS and Windows. Combine live HTML mockups, images, text, and video. Share design systems and comments with MCP agents."
+  title="Workmat — One collaborative canvas for you and your agents"
+  description="Work with any AI agent that supports MCP on a local canvas. Pin comments, answer questions, create plugins, and share an editable canvas in one file."
 >
   <div class="intro">
     <section class="hero">
       <img src="/terrain.svg" class="terrain" alt="" />
       <h1>
-        One canvas for you
+        One collaborative canvas
         <br />
-        and <span>your agents.</span>
+        for you and <span>your agents.</span>
       </h1>
       <p>
-        Build prototypes, mark up designs, and hand off work between AI agents on one open-source desktop
-        canvas.
+        Combine websites, mockups, images, videos, text, and slide decks on a local canvas.
+        Connect any AI agent that supports MCP. Pin comments, answer questions, and build plugins
+        together. Share your canvas in one editable file.
       </p>
       <div class="actions">
         {mac ? (
@@ -85,7 +86,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
     mask-image: linear-gradient(black 12%, #0009 47%, transparent 97%);
   }
   h1 {
-    font-size: clamp(52px, 5.95vw, 90px);
+    font-size: clamp(44px, 5.1vw, 80px);
     line-height: 1;
     letter-spacing: -0.07em;
     font-weight: 610;
@@ -94,7 +95,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
     color: var(--pine);
   }
   .hero p {
-    max-width: 535px;
+    max-width: 610px;
     margin: 20px auto 24px;
     font-size: clamp(17px, 1.34vw, 19px);
     line-height: 1.46;
@@ -117,7 +118,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
   .agent {
     position: absolute;
     top: 37%;
-    left: max(11%, calc(50% - 545px));
+    left: max(11%, calc(50% - 575px));
     color: #ce572b;
     display: grid;
     justify-items: end;
@@ -140,7 +141,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
   .agent:last-child {
     top: 28%;
     left: auto;
-    right: max(14%, calc(50% - 508px));
+    right: max(14%, calc(50% - 538px));
     justify-items: start;
     color: #4c5fe2;
   }
@@ -155,7 +156,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
       padding-block: 24px 40px;
     }
     h1 {
-      font-size: min(5.85vw, 76px);
+      font-size: min(5.1vw, 68px);
     }
     .hero p {
       margin: 16px auto 20px;
@@ -167,7 +168,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
       scale: 0.9;
     }
     .agent:last-child {
-      right: 14%;
+      right: 12%;
     }
     .hero p {
       max-width: 465px;
@@ -186,7 +187,7 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
       padding: 36px 0 68px;
     }
     h1 {
-      font-size: 10.4vw;
+      font-size: 8.1vw;
     }
     .hero p {
       font-size: 16px;

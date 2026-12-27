@@ -5,17 +5,19 @@
   </picture>
 </p>
 
-<h3 align="center">See what your agent builds.</h3>
+<h3 align="center">One collaborative canvas for you and your agents.</h3>
 
 <p align="center">
-  A local canvas for websites, mockups, and slide decks on macOS and Windows.<br>
-  Test a page, mark an area, and ask your agent to revise it.
+  Combine websites, mockups, images, videos, text, and slide decks on a local canvas.<br>
+  Connect any AI agent that supports MCP. Pin comments, answer questions, and build plugins together.<br>
+  Share your canvas in one editable file.
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#connect-an-agent">Connect an agent</a> ·
-  <a href="#use-plugins">Plugins</a> ·
+  <a href="#share-a-canvas">Share a canvas</a> ·
+  <a href="#create-a-plugin">Create a plugin</a> ·
   <a href="docs/MCP.md">MCP reference</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
@@ -25,9 +27,16 @@
   <img src="docs/screenshots/canvas.png" alt="Workmat shows the same travel site at desktop and mobile widths, with two comment pins on the canvas." width="100%">
 </picture>
 
-Your agent puts HTML pages, images, videos, and text on a canvas through the **Model Context Protocol (MCP)**. You can try a hover state, scroll through a page, or compare two revisions. When you leave a comment, the agent gets the revision and the coordinates of the point or area you marked. On a video, it also gets the time and an image of that frame.
+Put a working website next to its original mockup, a launch video, and a pitch deck. Test the page, pause the video, or present the slides without leaving Workmat.
 
-Workmat keeps your library on your computer. You can explore the examples without an account or an agent.
+Workmat connects to agents from any provider through the **Model Context Protocol (MCP)**. Your feedback stays with the project when you switch agents.
+
+- **Answer questions on the canvas.** One agent can show you two layouts side by side and [ask which one to use](docs/screenshots/question.png). Another agent with project access can read your answer and finish the layout you chose.
+- **Pin a comment to the exact spot.** [Mark an area](docs/screenshots/comment.png) on a page. Your agent can see the area and the revision you reviewed. On a video, it can also see the frame and timestamp.
+- **[Share a canvas](#share-a-canvas).** Export a single `.workmat` file. A teammate can import it and edit their own copy, complete with assets and the linked design system.
+- **[Create a plugin](#create-a-plugin).** Write one in JavaScript or ask your agent to build and test it. Once you turn it on, you and your agents can run it.
+
+Workmat is open source and runs on macOS and Windows. It keeps your library on your computer. You can explore the examples without an account or an agent.
 
 ## Quick start
 
@@ -106,6 +115,14 @@ A dot in the sidebar and a count in the menu bar show a question that waits for 
 
 Close the window and Workmat keeps running, so agents can still use it. Select the Workmat icon in the macOS menu bar or the Windows system tray to open it again. Select **Quit completely** there to stop it and disconnect your agents. On a Mac, **⌘Q** does the same. The next time an agent connects, it starts Workmat in the background.
 
+## Share a canvas
+
+1. Right-click the project and select **Export → .workmat**.
+2. Choose whether to include comments, saved comment captures, and earlier revisions. Select **Save file**.
+3. Send the file to a teammate. They select **Import file** in Workmat to open an editable copy.
+
+Agent questions and answers stay in your library. For a preview, export a frame or the whole canvas as a PNG, or save a slide deck as a PDF.
+
 ## Use plugins
 
 Open **Roam website** and select **Plugins** beside **Comments**. Both included plugins start turned off. You can run them without an agent.
@@ -115,7 +132,13 @@ Open **Roam website** and select **Plugins** beside **Comments**. Both included 
 | [Check an HTML page](docs/screenshots/roam-check.png) | Select **Home · Mobile**, turn on **Ready to ship**, and select **Check page**. | Review contrast, missing alt text, overflow, and placeholder text. Select a finding to see it on the page. |
 | [Compare screen widths](docs/screenshots/roam-sizes.png) | Select **Home · Desktop**, turn on **Screen sizes**, enter `390, 768, 1024`, and select **Make sizes**. | Workmat adds copies below the originals. Select **Show on canvas** to see them. |
 
-An agent can run enabled actions with its existing project permissions. Ask it to [create and test a plugin](docs/MCP.md#plugins) on a copy of your project. Review the requested access and select **View code** before you select **Turn on** or **Accept update**. Use **Save a copy** to share the JavaScript file.
+### Create a plugin
+
+Each plugin is one JavaScript file. Start with the [working example](docs/MCP.md#plugins) and select **Plugins → +** to add your file. You can also ask your agent to build one.
+
+> Make a Workmat plugin that lists the headings on the selected page in reading order. Test it on a copy of Home · Mobile and show me the results.
+
+Review the requested access and select **View code** before you select **Turn on** or **Accept update**. Agents can run enabled actions within their project permissions. Use **Save a copy** to share the plugin file.
 
 ## Explore the workspace
 
@@ -125,7 +148,6 @@ An agent can run enabled actions with its existing project permissions. Ask it t
 | Find a project | Press **⌘K** or **Ctrl+K**. Search by name or use `#tag`. |
 | Use a design system | Open **Design systems** in the sidebar. Review its README, CSS variables, fonts, assets, and [live components](docs/screenshots/starter-components.png). |
 | Present a deck | Open **Forma pitch deck** and select **Present**. Use the arrow keys to change slides. |
-| Share a project | Right-click its name and select **Export**. Save a portable `.workmat` archive, a PNG, or a slide PDF. Choose whether to include history and feedback. |
 | Set up your library | Open **Settings** to select the theme, change the storage folder, back up the database, or restore an item from Trash. |
 
 ### Sample files

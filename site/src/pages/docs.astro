@@ -15,19 +15,20 @@ const installers = downloads.filter(({ url }) => url)
 
 <Guide
   title="Workmat guide"
-  description="Install Workmat, review a prototype, and run plugins with or without an agent."
+  description="Connect an AI agent through MCP, pin comments, and answer questions. Learn how to share an editable canvas and create your own plugins."
   sections={[
     ['install', 'Install Workmat'],
     ['source', 'Run from source'],
     ['update', 'Update Workmat'],
     ['review', 'Review a prototype'],
-    ['plugins', 'Use plugins'],
+    ['plugins', 'Use and create plugins'],
     ['background', 'Keep Workmat running'],
     ['connect', 'Connect an agent'],
     ['revise', 'Request a change'],
     ['options', 'Choose between options'],
     ['systems', 'Use a design system'],
-    ['export', 'Export and back up'],
+    ['export', 'Share a canvas'],
+    ['backup', 'Back up your library'],
   ]}
   source={reference}
   link="MCP reference"
@@ -169,9 +170,10 @@ cd workmat`}</code></pre>
     and mark the frame. Select the comment later to return to that time.
   </p>
 
-  <h2 id="plugins">Use plugins</h2>
+  <h2 id="plugins">Use and create plugins</h2>
   <p>
-    Plugins add actions to the canvas. Open <strong>Roam website</strong> and select <strong>Plugins</strong>{' '}
+    You can use the included plugins, <a href="#custom-plugins">write your own</a>, or ask an agent to
+    make one. Open <strong>Roam website</strong> and select <strong>Plugins</strong>{' '}
     beside <strong>Comments</strong>. Both included plugins are off by default. You can use either one without
     an agent.
   </p>
@@ -225,10 +227,11 @@ cd workmat`}</code></pre>
     after an edit, select the original frame, check <strong>Update existing copies</strong>, and run{' '}
     <strong>Make sizes</strong> again. This replaces the HTML in the copies.
   </p>
-  <h3 id="custom-plugins">Add or share a plugin</h3>
+  <h3 id="custom-plugins">Create and share a plugin</h3>
   <p>
-    To share a plugin, expand it and select <strong>Save a copy</strong>. To import a JavaScript file, select{' '}
-    <strong>+</strong> (<strong>Add a plugin file</strong>) in the Plugins sidebar.
+    Each plugin is one JavaScript file. Start with the <a href={reference + '#plugins'}>working example</a>
+    and change it to fit your project. In the Plugins sidebar, select <strong>+</strong>{' '}
+    (<strong>Add a plugin file</strong>) to load your file.
   </p>
   <p>
     You can also ask a <a href="#connect">connected agent</a> with <strong>Edit projects</strong> access to
@@ -245,8 +248,7 @@ cd workmat`}</code></pre>
   </p>
   <p>
     Agents can run enabled actions within their existing project permissions. Turning a plugin off also stops
-    agents from running it. See the <a href={reference + '#plugins'}>plugin reference</a> for a working
-    example, the file format, and draft tests.
+    agents from running it. To share a plugin, expand it and select <strong>Save a copy</strong>.
   </p>
 
   <h2 id="background">Keep Workmat running</h2>
@@ -257,6 +259,10 @@ cd workmat`}</code></pre>
   </p>
 
   <h2 id="connect">Connect an agent</h2>
+  <p>
+    Connect any AI agent that supports the Model Context Protocol (MCP). Agents from different providers
+    can work on the same project. You choose what each agent can read or change.
+  </p>
   <ol>
     <li>
       Open <strong>Settings → Agent access → New connection</strong>.
@@ -340,17 +346,22 @@ cd workmat`}</code></pre>
     <a href={reference + '#brand-files'}>design system reference</a>.
   </p>
 
-  <h2 id="export">Export and back up</h2>
+  <h2 id="export">Share a canvas</h2>
   <p>
-    Right-click a project and select <strong>Export</strong>. Choose a format and select{' '}
-    <strong>Save file</strong>.
+    Export your canvas, source files, assets, and linked design system in one editable file.
   </p>
-  <ul>
+  <ol>
+    <li>Right-click the project and select <strong>Export → .workmat</strong>.</li>
     <li>
-      <strong>.workmat</strong> saves an editable project with its assets and linked design system. You can
-      include earlier revisions, comments, and saved comment captures. Use <strong>Import file</strong> to
-      open a copy.
+      Choose whether to include earlier revisions, comments, and saved comment captures.
+      Select <strong>Save file</strong>.
     </li>
+    <li>
+      Send the file to a teammate. They select <strong>Import file</strong> in Workmat to open their own copy.
+    </li>
+  </ol>
+  <p>Agent questions and answers stay in your library. For a preview, choose another export format.</p>
+  <ul>
     <li>
       <strong>PNG</strong> saves one frame or the whole canvas at 1× or 2×.
     </li>
@@ -358,6 +369,7 @@ cd workmat`}</code></pre>
       <strong>PDF</strong> saves one page per slide. This option appears for slide decks.
     </li>
   </ul>
+  <h2 id="backup">Back up your library</h2>
   <p>
     <strong>Settings → Storage → Back up database</strong> saves the database only. For a full backup, find
     the library folder in <strong>Storage</strong>, quit Workmat and its connected clients, and copy the

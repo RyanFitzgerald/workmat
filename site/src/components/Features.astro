@@ -55,17 +55,18 @@ const steps = [
     anchor: 'systems',
   },
   {
-    label: 'Plugins',
+    label: 'Create plugins',
     icon: 'squares-four',
     name: 'Gemini',
     logo: gemini,
     color: '#087661',
-    title: 'Run a plugin on the page.',
-    prompt: 'Run Ready to ship on the mobile page. Check contrast, image descriptions, and overflow.',
+    title: 'Automate a check.',
+    prompt:
+      'Make a plugin that checks each featured trip for a photo, a country, and a title. Test it on the mobile page.',
     detail:
-      'Give an agent permission to run a plugin on the current revision. Review the results alongside the page.',
-    link: 'Use plugins',
-    anchor: 'plugins',
+      'Write a plugin in JavaScript or ask your agent to build and test one. Once you turn it on, you and your agents can run it.',
+    link: 'Create a plugin',
+    anchor: 'custom-plugins',
   },
 ]
 const extras = [
@@ -81,8 +82,8 @@ const extras = [
   ],
   [
     'export',
-    'Share your work',
-    'Export a PNG or a slide PDF. Send an editable .workmat file with the history and comments you choose.',
+    'Share a canvas',
+    'Export a .workmat file with your assets and optional comments. A teammate can import it and edit their own copy.',
   ],
 ]
 ---
@@ -107,8 +108,9 @@ const extras = [
       any agent left off.
     </h2>
     <p>
-      Combine live HTML mockups, images, text, and video on any canvas. When you switch agents, your design
-      system and comments stay with the project.
+      Your agent can <a href="/docs/#options">ask you to choose</a> between two layouts.
+      Pick one and pin “Make this wider” to a button. Even if you switch providers, the next agent
+      can see your choice and your comment.
     </p>
   </div>
   <div class="features-tabs" role="tablist" aria-label="Canvas features">
@@ -197,9 +199,9 @@ const extras = [
             </div>
             <div class="note report">
               <strong>
-                <Icon name="check-circle" /> Ready to ship
+                <Icon name="check-circle" /> Featured trips
               </strong>
-              {['Contrast', 'Alt text', 'Overflow', 'Placeholder copy'].map((label) => (
+              {['Photos', 'Countries', 'Trip titles'].map((label) => (
                 <span>
                   <Icon name="check" />
                   {label}
@@ -324,6 +326,11 @@ const extras = [
     max-width: 42ch;
     margin-left: auto;
     line-height: 1.52;
+  }
+  .heading a {
+    color: var(--pine);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
   .features-tabs {
     display: grid;
