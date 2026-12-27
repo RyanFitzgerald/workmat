@@ -23,9 +23,8 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
         for you and <span>your agents.</span>
       </h1>
       <p>
-        Combine websites, mockups, images, videos, text, and slide decks on a local canvas.
-        Connect any AI agent that supports MCP. Pin comments, answer questions, and build plugins
-        together. Share your canvas in one editable file.
+        Review websites, mockups, images, and slides side by side.
+        Pin a comment to show your agent exactly what to change.
       </p>
       <div class="actions">
         {mac ? (
@@ -95,9 +94,9 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
     color: var(--pine);
   }
   .hero p {
-    max-width: 610px;
-    margin: 20px auto 24px;
-    font-size: clamp(17px, 1.34vw, 19px);
+    max-width: min(54vw, 720px);
+    margin: 16px auto 22px;
+    font-size: clamp(17px, 1.4vw, 20px);
     line-height: 1.46;
     letter-spacing: -0.025em;
     text-wrap: balance;
@@ -158,9 +157,6 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
     h1 {
       font-size: min(5.1vw, 68px);
     }
-    .hero p {
-      margin: 16px auto 20px;
-    }
   }
   @media (max-width: 1150px) {
     .agent {
@@ -170,11 +166,11 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
     .agent:last-child {
       right: 12%;
     }
+  }
+  @media (max-width: 850px) {
     .hero p {
       max-width: 465px;
     }
-  }
-  @media (max-width: 850px) {
     .agent {
       display: none;
     }
@@ -191,7 +187,6 @@ const mac = downloads.find(({ platform }) => platform === 'macOS')?.url
     }
     .hero p {
       font-size: 16px;
-      margin: 20px auto 22px;
       width: 91%;
       max-width: 390px;
     }
