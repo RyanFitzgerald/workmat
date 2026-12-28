@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.2
+
+- **Faster canvas loading and smoother panning.** Image frames now render directly instead of through offscreen captures, HTML tiles stream as binary WebP with async decoding and automatic cancellation when you pan away, and zooming keeps the previous resolution visible so frames no longer flash white.
+- **Smoother 120Hz pan and zoom.** Moving around the canvas now stays on the GPU without repainting the dot grid or recalculating styles on every frame.
+- **Lower memory usage.** Workmat shares a single compact preview worker pool that scales back down when idle, trims old disk preview caches automatically, and caches immutable project revisions in memory.
+- **Faster startup and live agent updates.** Opening Workmat loads the initial workspace in one step with a smaller, minified main bundle and lazy PDF export, while live edits from agents update the active canvas without reloading the whole library.
+- **Faster exports and database operations.** Slide deck PDFs and canvas composites render frames in parallel, and SQLite queries avoid scanning full revision payloads when listing projects and design systems.
+
 ## 0.2.1
 
 - **Close the window and Workmat keeps running**, so your agents can still use it. Select the Workmat icon in the menu bar to open it again, see how many agents are connected, or restart to update. Select **Quit completely** there, or press **⌘Q**, to stop Workmat and disconnect your agents.
