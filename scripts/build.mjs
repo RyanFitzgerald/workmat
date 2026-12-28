@@ -16,12 +16,14 @@ const ext = {
 const [desktop, , renderer] = await Promise.all([
   build({
     ...ext,
+    minify: true,
     metafile: true,
     entryPoints: [
       'src/desktop/main.ts',
       'src/desktop/preload.ts',
       'src/desktop/plugin-preload.ts',
       'src/desktop/adapter.ts',
+      'src/desktop/pdf-export.ts',
     ],
     outdir: 'dist',
     outExtension: { '.js': '.cjs' },

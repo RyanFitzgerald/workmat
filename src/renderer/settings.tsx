@@ -134,15 +134,17 @@ export function Settings({ prefs, update, projects, systems, entry, close }: Pro
     el.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
   }, [page, configuration])
 
+  const escRef = useRef({ busy, back })
+  escRef.current = { busy, back }
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
       event.preventDefault()
-      if (!busy) back()
+      if (!escRef.current.busy) escRef.current.back()
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
-  })
+  }, [])
 
   return (
     <div id="settingsPage">

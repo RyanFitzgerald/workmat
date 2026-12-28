@@ -10,6 +10,7 @@ import {
   thread,
   scene,
   question,
+  type Item,
   type Question,
   type Thread,
   type Scene,
@@ -17,7 +18,7 @@ import {
   type Ref,
   type Rect,
 } from './contract'
-import { anchor, contains, overlaps, place, visible } from './geometry'
+import { anchor, contains, overlaps, place, visible, type Placed } from './geometry'
 import { Blobs, hash, json, media, sums, pack, verify, unpack, type Files } from './files'
 import { readSystem, systemFiles, importSystem, type System } from './systems'
 import { z } from 'zod'
@@ -86,9 +87,9 @@ export const refs = (s: Scene) =>
         .filter(Boolean),
     ),
   ] as string[]
-export const changed = (old: Scene, next: Scene) => {
-  const left = new Map(place(old).map((i) => [i.id, i])),
-    right = new Map(place(next).map((i) => [i.id, i]))
+export const changed = (old: Scene, next: Scene, oldPlaced?: Placed[], nextPlaced?: Placed[]) => {
+  const left = new Map((oldPlaced || place(old)).map((i) => [i.id, i])),
+    right = new Map((nextPlaced || place(next)).map((i) => [i.id, i]))
   const systemChanged = old.system?.digest !== next.system?.digest
   const ids = [...new Set([...left.keys(), ...right.keys()])].filter(
     (key) =>
@@ -110,9 +111,39 @@ export function page<T>(items: T[], a: any, version = 'list') {
     cursor: items.length > end ? version + ':' + end : undefined,
   }
 }
+export type SceneView = {
+  revision: number
+  scene: Scene
+  byId: Map<string, Item>
+  placed: Placed[]
+  paints?: Map<string, string>
+  bytes: number
+}
+export function itemPaint(i: Placed, systemDigest?: string) {
+  const {
+    html,
+    text,
+    id: _id,
+    name: _n,
+    parent: _p,
+    world: _w,
+    masked: _m,
+    depth: _d,
+    rect,
+    z: _z,
+    visible: _v,
+    ...paint
+  } = i
+  return hash(json([html, text, paint, i.viewport || rect.slice(2), systemDigest]))
+}
 export class Store {
   db: DatabaseSync
   blobs: Blobs
+  private stmts = new Map<string, ReturnType<DatabaseSync['prepare']>>()
+  private scenes = new Map<string, SceneView>()
+  private sceneBytes = 0
+  private systemCache = new Map<string, System>()
+  private latestSystem = new Map<string, System>()
   constructor(
     public root: string,
     samples?: string,
@@ -121,26 +152,40 @@ export class Store {
     this.blobs = new Blobs(join(root, 'assets'))
     this.db = new DatabaseSync(join(root, 'workmat.sqlite'))
     this.db.exec(
-      `PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;`,
+      `PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-32000;`,
     )
     if (Number(this.one('PRAGMA user_version').user_version) > 1) {
       this.db.close()
       throw Error('Workspace needs a newer Workmat version')
     }
     this.db
-      .exec(`CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT NOT NULL,tags TEXT NOT NULL,revision INTEGER,updated INTEGER,archived INTEGER DEFAULT 0);
+      .exec(`CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT NOT NULL,tags TEXT NOT NULL,revision INTEGER,updated INTEGER,archived INTEGER DEFAULT 0,system TEXT);
   CREATE INDEX IF NOT EXISTS recent ON projects(archived,updated DESC);
   CREATE TABLE IF NOT EXISTS tags(tag TEXT, project TEXT, PRIMARY KEY(tag,project));
   CREATE TABLE IF NOT EXISTS revisions(project TEXT,revision INTEGER,summary TEXT,actor TEXT,created INTEGER,data TEXT,PRIMARY KEY(project,revision));
   CREATE TABLE IF NOT EXISTS threads(project TEXT,id TEXT,data TEXT,PRIMARY KEY(project,id));
+  CREATE INDEX IF NOT EXISTS threads_open ON threads(project) WHERE NOT json_extract(data,'$.done');
   CREATE TABLE IF NOT EXISTS questions(project TEXT,id TEXT,data TEXT,PRIMARY KEY(project,id));
-  CREATE TABLE IF NOT EXISTS systems(id TEXT,version TEXT,digest TEXT UNIQUE,data TEXT,updated INTEGER,archived INTEGER DEFAULT 0,PRIMARY KEY(id,version));
+  CREATE INDEX IF NOT EXISTS questions_open ON questions(project) WHERE json_extract(data,'$.closed') IS NULL;
+  CREATE TABLE IF NOT EXISTS systems(id TEXT,version TEXT,digest TEXT UNIQUE,data TEXT,updated INTEGER,archived INTEGER DEFAULT 0,name TEXT,PRIMARY KEY(id,version));
   CREATE TABLE IF NOT EXISTS drafts(id TEXT PRIMARY KEY,data TEXT);
   CREATE TABLE IF NOT EXISTS assets(id TEXT,scope TEXT,name TEXT,mime TEXT,size INTEGER,PRIMARY KEY(id,scope));
   CREATE TABLE IF NOT EXISTS receipts(client TEXT,id TEXT,hash TEXT,data TEXT,PRIMARY KEY(client,id));
   CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY,digest TEXT,actor TEXT,client TEXT,updated INTEGER);
   CREATE TABLE IF NOT EXISTS events(sequence INTEGER PRIMARY KEY,kind TEXT,subject TEXT,actor TEXT,created INTEGER);
   PRAGMA user_version=1;`)
+    const projectCols = new Set(this.all('PRAGMA table_info(projects)').map((c: any) => c.name))
+    if (!projectCols.has('system')) {
+      this.db.exec(
+        `ALTER TABLE projects ADD COLUMN system TEXT; UPDATE projects SET system=(SELECT json_extract(r.data,'$.system') FROM revisions r WHERE r.project=projects.id AND r.revision=projects.revision);`,
+      )
+    }
+    const systemCols = new Set(this.all('PRAGMA table_info(systems)').map((c: any) => c.name))
+    if (!systemCols.has('name')) {
+      this.db.exec(
+        `ALTER TABLE systems ADD COLUMN name TEXT; UPDATE systems SET name=json_extract(data,'$.name');`,
+      )
+    }
     if (samples && !this.one('SELECT 1 FROM systems LIMIT 1')) {
       this.transaction(() => {
         for (const name of ['workmat', 'orbit', 'roam']) {
@@ -150,14 +195,19 @@ export class Store {
       })
     }
   }
+  private stmt(sql: string) {
+    let s = this.stmts.get(sql)
+    if (!s) this.stmts.set(sql, (s = this.db.prepare(sql)))
+    return s
+  }
   one(sql: string, ...params: any[]): any {
-    return this.db.prepare(sql).get(...params)
+    return this.stmt(sql).get(...params)
   }
   all(sql: string, ...params: any[]): any[] {
-    return this.db.prepare(sql).all(...params)
+    return this.stmt(sql).all(...params)
   }
   run(sql: string, ...params: any[]) {
-    return this.db.prepare(sql).run(...params)
+    return this.stmt(sql).run(...params)
   }
   transaction<T>(fn: () => T) {
     this.db.exec('BEGIN IMMEDIATE')
@@ -171,8 +221,27 @@ export class Store {
     }
   }
   close() {
+    this.stmts.clear()
+    this.scenes.clear()
+    this.sceneBytes = 0
+    this.systemCache.clear()
+    this.latestSystem.clear()
     this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
     this.db.close()
+  }
+  private cacheScene(key: string, view: SceneView) {
+    const old = this.scenes.get(key)
+    if (old) {
+      this.sceneBytes -= old.bytes
+      this.scenes.delete(key)
+    }
+    this.scenes.set(key, view)
+    this.sceneBytes += view.bytes
+    while ((this.scenes.size > 6 || this.sceneBytes > 16 * 1024 * 1024) && this.scenes.size > 1) {
+      const [firstKey, firstVal] = this.scenes.entries().next().value!
+      this.sceneBytes -= firstVal.bytes
+      this.scenes.delete(firstKey)
+    }
   }
   get sequence() {
     return Number(this.one('SELECT max(sequence) v FROM events').v || 0)
@@ -180,12 +249,17 @@ export class Store {
   getProject(key: string): Project {
     const p = this.one('SELECT * FROM projects WHERE id=?', key)
     check(p, 'Project not found', 'NOT_FOUND')
-    return { ...p, tags: JSON.parse(p.tags), archived: !!p.archived }
+    return {
+      ...p,
+      tags: JSON.parse(p.tags),
+      archived: !!p.archived,
+      system: p.system ? JSON.parse(p.system) : undefined,
+    }
   }
   list(a: any, g: Grant) {
     const query = (a.query || '').toLowerCase().split(/\s+/).filter(Boolean)
     const rows = this.all(
-      `SELECT p.*,json_extract(r.data,'$.system') AS system FROM projects p JOIN revisions r ON r.project=p.id AND p.revision=r.revision WHERE p.archived=? ${a.tag ? 'AND p.id IN (SELECT project FROM tags WHERE tag=?)' : ''} ORDER BY p.updated DESC,p.id`,
+      `SELECT * FROM projects WHERE archived=? ${a.tag ? 'AND id IN (SELECT project FROM tags WHERE tag=?)' : ''} ORDER BY updated DESC,id`,
       a.archived ? 1 : 0,
       ...(a.tag ? [a.tag.toLowerCase()] : []),
     )
@@ -230,6 +304,28 @@ export class Store {
     this.commit(key, initial, 'Initial revision', g)
     return this.getProject(key)
   }
+  sceneView(key: string, rev?: number): SceneView {
+    const revision = rev || this.getProject(key).revision
+    const cacheKey = key + ':' + revision
+    const hit = this.scenes.get(cacheKey)
+    if (hit) {
+      this.scenes.delete(cacheKey)
+      this.scenes.set(cacheKey, hit)
+      return hit
+    }
+    const row = this.one('SELECT data FROM revisions WHERE project=? AND revision=?', key, revision)
+    check(row, 'Revision not found', 'NOT_FOUND')
+    const parsed: Scene = JSON.parse(row.data)
+    const view: SceneView = {
+      revision,
+      scene: parsed,
+      byId: new Map(parsed.items.map((i) => [i.id, i])),
+      placed: place(parsed),
+      bytes: row.data.length,
+    }
+    this.cacheScene(cacheKey, view)
+    return view
+  }
   scene(key: string, rev?: number): Scene {
     const row = this.one(
       'SELECT data FROM revisions WHERE project=? AND revision=?',
@@ -247,22 +343,36 @@ export class Store {
   }
   checkBase(key: string, base: number) {
     const { revision } = this.getProject(key)
-    if (revision !== base)
+    if (revision !== base) {
+      const from = base < revision ? this.sceneView(key, base) : undefined
+      const to = base < revision ? this.sceneView(key, revision) : undefined
       check(false, 'Read the new revision and retry with a new request ID', 'REVISION_CONFLICT', {
         revision,
-        ids: base < revision ? changed(this.scene(key, base), this.scene(key)).ids : [],
+        ids: from && to ? changed(from.scene, to.scene, from.placed, to.placed).ids : [],
       })
+    }
   }
-  validate(key: string, s: Scene) {
+  private validateFull(key: string, s: Scene) {
     const result = scene.parse(s)
-    check(json(result).length <= 16000000, 'Scene exceeds 16 MB')
-    const items = new Map(result.items.map((i) => [i.id, i]))
-    check(items.size === result.items.length, 'Duplicate item ID')
-    place(result)
+    const serialized = JSON.stringify(result)
+    check(Buffer.byteLength(serialized) <= 16000000, 'Scene exceeds 16 MB')
+    const byId = new Map(result.items.map((i) => [i.id, i]))
+    check(byId.size === result.items.length, 'Duplicate item ID')
+    const placed = place(result)
     const sys = result.system
       ? this.system(result.system.id, result.system.version, result.system.digest)
       : undefined
-    const known = new Map(refs(result).map((h) => [h, this.asset(key, h)]))
+    const assetRefs = refs(result)
+    const known = new Map<string, any>()
+    if (assetRefs.length) {
+      const rows = this.all('SELECT id,mime FROM assets WHERE scope=?', key)
+      const byHash = new Map(rows.map((r: any) => [r.id, r]))
+      for (const h of assetRefs) {
+        const row = byHash.get(h)
+        check(row && this.blobs.has(h), 'Asset unavailable ' + h, 'MISSING_ASSET')
+        known.set(h, row)
+      }
+    }
     for (const i of result.items) {
       if (i.kind === 'html') {
         check(i.html !== undefined, 'Missing HTML')
@@ -284,26 +394,34 @@ export class Store {
       if (i.style?.fontAsset) check(known.get(i.style.fontAsset)?.mime === 'font/woff2', 'Invalid font')
     }
     for (const slide of s.slides || [])
-      check(items.has(slide) && items.get(slide)?.kind !== 'group', 'Unknown slide or group')
-    return result
+      check(byId.has(slide) && byId.get(slide)?.kind !== 'group', 'Unknown slide or group')
+    return { result, serialized, placed, byId }
   }
-  commit(key: string, s: Scene, summary: string, g: Grant) {
-    const p = this.getProject(key),
-      old = p.revision ? this.scene(key) : { items: [] },
-      next = this.validate(key, s)
-    const diff = changed(old, next),
+  validate(key: string, s: Scene) {
+    return this.validateFull(key, s).result
+  }
+  commit(key: string, s: Scene, summary: string, g: Grant, oldView?: SceneView) {
+    const p = this.getProject(key)
+    const prev = oldView || (p.revision ? this.sceneView(key, p.revision) : undefined)
+    const { result: next, serialized, placed, byId } = this.validateFull(key, s)
+    const diff = changed(prev?.scene || { items: [] }, next, prev?.placed, placed),
       revision = p.revision + 1,
       now = Date.now()
+    this.run('INSERT INTO revisions VALUES(?,?,?,?,?,?)', key, revision, summary, g.label, now, serialized)
     this.run(
-      'INSERT INTO revisions VALUES(?,?,?,?,?,?)',
-      key,
+      'UPDATE projects SET revision=?,updated=?,system=? WHERE id=?',
       revision,
-      summary,
-      g.label,
       now,
-      JSON.stringify(next),
+      next.system ? JSON.stringify(next.system) : null,
+      key,
     )
-    this.run('UPDATE projects SET revision=?,updated=? WHERE id=?', revision, now, key)
+    this.cacheScene(key + ':' + revision, {
+      revision,
+      scene: next,
+      byId,
+      placed,
+      bytes: serialized.length,
+    })
     return { projectId: key, revision, ...diff }
   }
   asset(scope: string, h: string) {
@@ -326,12 +444,19 @@ export class Store {
     return { assetId, name, mime, size: b.length }
   }
   system(key: string, version?: string, sha?: string): System {
+    const hit = version ? this.systemCache.get(key + '\0' + version) : this.latestSystem.get(key)
+    if (hit) {
+      check(!sha || sha === hit.digest, 'System digest mismatch', 'CONFLICT')
+      return hit
+    }
     const row = version
       ? this.one('SELECT data FROM systems WHERE id=? AND version=?', key, version)
       : this.one('SELECT data FROM systems WHERE id=? ORDER BY updated DESC,rowid DESC LIMIT 1', key)
     check(row, 'System not found', 'NOT_FOUND')
-    const sys = JSON.parse(row.data)
+    const sys: System = JSON.parse(row.data)
     check(!sha || sha === sys.digest, 'System digest mismatch', 'CONFLICT')
+    this.systemCache.set(sys.id + '\0' + sys.version, sys)
+    if (!version) this.latestSystem.set(sys.id, sys)
     return sys
   }
   publish(s: System, source: 'system' | 'project' = 'system') {
@@ -347,14 +472,17 @@ export class Store {
     const archived = source === 'project' && this.one('SELECT 1 FROM systems WHERE id=? AND archived=1', s.id)
     if (source === 'system') this.run('UPDATE systems SET archived=0 WHERE id=? AND archived=1', s.id)
     this.run(
-      'INSERT OR IGNORE INTO systems(id,version,digest,data,updated,archived) VALUES(?,?,?,?,?,?)',
+      'INSERT OR IGNORE INTO systems(id,version,digest,data,updated,archived,name) VALUES(?,?,?,?,?,?,?)',
       s.id,
       s.version,
       s.digest,
       JSON.stringify(data),
       Date.now(),
       archived ? 1 : 0,
+      s.name,
     )
+    this.systemCache.delete(s.id + '\0' + s.version)
+    this.latestSystem.delete(s.id)
     return ref(s)
   }
   draft(key: string): System | undefined {
@@ -363,7 +491,7 @@ export class Store {
   }
   systems(a: any, g: Grant) {
     const rows = this.all(
-      "SELECT id,version,digest,updated,json_extract(data,'$.name') AS name FROM systems WHERE archived=? ORDER BY updated DESC,rowid DESC",
+      'SELECT id,version,digest,updated,name FROM systems WHERE archived=? ORDER BY updated DESC,rowid DESC',
       a.archived ? 1 : 0,
     )
     const entries = rows.filter(
@@ -479,7 +607,7 @@ export class Store {
   context(key: string, cid: string) {
     const thread = this.threads(key).find((t) => t.id === cid)
     check(thread, 'Unknown comment')
-    const items = visible(this.scene(key)),
+    const items = this.sceneView(key).placed.filter((i) => !i.hidden && i.kind !== 'group'),
       i = items.find((i) => i.id === thread.itemId)
     const current = anchor(thread, items),
       [x, y, w, h] = current
@@ -544,12 +672,7 @@ export class Store {
       revisions: revisions.map(({ revision, summary }) => ({ revision, summary })),
       checksums: sums(files),
     })
-    const archive = pack(files)
-    const checked = unpack(archive)
-    const index = manifest.parse(JSON.parse(checked['manifest.json'].toString()))
-    delete checked['manifest.json']
-    verify(checked, index.checksums)
-    return archive
+    return pack(files)
   }
   importProject(b: Buffer, g: Grant) {
     const files = unpack(b)

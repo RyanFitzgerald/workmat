@@ -412,7 +412,15 @@ p {
   outline: none;
   overflow: hidden;
   background-color: var(--canvas);
+  background-image: radial-gradient(transparent, transparent);
+}
+#grid {
+  position: absolute;
+  inset: -32px;
+  pointer-events: none;
+  will-change: transform;
   background-image: radial-gradient(circle, var(--dots) 0.85px, transparent 1px);
+  background-position: 32px 32px;
   background-size: 20px 20px;
 }
 #canvas.pan {

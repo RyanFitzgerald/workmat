@@ -12,6 +12,8 @@ body {
   pointer-events: auto;
 }
 .tile,
+.tile-loading,
+.tile-prev,
 .frame iframe {
   position: absolute;
   inset: 0;
@@ -19,8 +21,13 @@ body {
   border: 0;
   transform-origin: 0 0;
 }
-.tile {
+.tile,
+.tile-loading,
+.tile-prev {
   pointer-events: none;
+}
+.tile-loading {
+  opacity: 0;
 }
 .frame iframe {
   width: 100%;
@@ -542,11 +549,11 @@ dialog p {
   opacity: 0.45;
 }
 /* Keep the card beside an open panel. The widest one is 336px. */
-#workspace:has(#drawer) #question {
+#workspace.has-drawer #question {
   left: calc(50% - 168px);
   width: min(560px, calc(100% - 368px));
 }
-body:has(#question) #notice {
+body.has-question #notice {
   top: 112px;
   bottom: auto;
 }

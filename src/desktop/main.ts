@@ -14,6 +14,7 @@ import {
 } from 'electron'
 import { join, extname, basename } from 'node:path'
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { parseLink, linkServer, linkPort, workmatLink } from '../core/links'
 import { starterFiles } from '../core/starter'
@@ -211,6 +212,8 @@ function openWindow() {
   win.on('closed', () => {
     ready = false
     win = null
+    for (const url of guestDocs) docs.drop(url)
+    guestDocs.clear()
     // Keep running in the tray. Closing frees the window's memory.
     if (!closing) hideDock()
     idleCheck()
@@ -256,6 +259,52 @@ async function local(action: string, a: any) {
       return
     case 'prefs':
       return prefs()
+    case 'bootstrap': {
+      const settings = prefs()
+      const projects: any[] = []
+      let cursor: string | undefined
+      do {
+        const res = service.call('project_list', { cursor, limit: 1000 }, owner)
+        projects.push(...res.items)
+        cursor = res.cursor
+      } while (cursor)
+      const systems = service.call('system_list', {}, owner).items
+      const activeProject = projects.find((item) => item.id === settings.project) || projects[0]
+      let scene: any,
+        history: any[] = [],
+        comments: any[] = [],
+        plugins: any[] = []
+      if (activeProject) {
+        const key = activeProject.id
+        const rev = activeProject.revision
+        const readAll = (tool: Tool, args: any) => {
+          const items: any[] = []
+          let cur: string | undefined, last: any
+          do {
+            last = service.call(tool, { ...args, cursor: cur, limit: 1000 }, owner)
+            items.push(...last.items)
+            cur = last.cursor
+          } while (cur)
+          return { ...last, items }
+        }
+        scene = readAll('scene_read', { projectId: key, revision: rev })
+        history = readAll('revision_list', { projectId: key }).items
+        comments = readAll('comment_list', { projectId: key }).items
+        plugins = service.plugins(owner, key, rev)
+      } else {
+        plugins = service.plugins(owner)
+      }
+      return {
+        prefs: settings,
+        projects,
+        systems,
+        projectId: activeProject?.id || '',
+        scene,
+        history,
+        comments,
+        plugins,
+      }
+    }
     // A new window returns to this project.
     case 'project':
       lastProject = z.string().max(96).parse(a.id)
@@ -627,11 +676,11 @@ async function local(action: string, a: any) {
       return
     case 'tile':
     case 'live': {
-      const s = db.scene(a.projectId, a.revision),
-        i = s.items.find((i) => i.id === a.itemId)
+      const view = db.sceneView(a.projectId, a.revision),
+        i = view.byId.get(a.itemId)
       check(i && i.kind !== 'group', 'Unknown frame')
       if (action === 'live') {
-        const doc = docs.create(a.projectId, s, i)
+        const doc = docs.create(a.projectId, view.scene, i)
         guestDocs.add(doc.url)
         return { url: doc.url, warnings: doc.warnings }
       }
@@ -639,7 +688,7 @@ async function local(action: string, a: any) {
       const tile = a.tile ? rect.parse(a.tile) : undefined
       const data = await preview.tile(
         a.projectId,
-        s,
+        view.scene,
         i,
         scale,
         tile,
@@ -724,9 +773,67 @@ async function boot() {
     () => workspace.conf.hosted,
   )
   docs.install(session.defaultSession, true)
-  session.defaultSession.protocol.handle('wmapp', (req) => {
+  const shellFiles = new Map<string, Uint8Array<ArrayBuffer>>()
+  session.defaultSession.protocol.handle('wmapp', async (req) => {
     const url = new URL(req.url),
       name = url.pathname.slice(1)
+    if (url.hostname !== 'shell') return new Response(null, { status: 404 })
+    if (name.startsWith('asset/')) {
+      const parts = name.slice(6).split('/')
+      if (parts.length !== 2) return new Response(null, { status: 404 })
+      try {
+        const projectId = decodeURIComponent(parts[0]),
+          assetId = parts[1]
+        const db = service.store
+        const asset = db.asset(projectId, assetId)
+        if (!asset.mime.startsWith('image/')) return new Response(null, { status: 403 })
+        const data = await readFile(db.blobs.file(assetId))
+        return new Response(new Uint8Array(data), {
+          headers: {
+            'Content-Type': asset.mime,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        })
+      } catch {
+        return new Response(null, { status: 404 })
+      }
+    }
+    if (name === 'tile') {
+      try {
+        const p = url.searchParams
+        const projectId = p.get('p') || '',
+          revision = Number(p.get('r')),
+          itemId = p.get('i') || '',
+          scale = z
+            .number()
+            .positive()
+            .max(2)
+            .parse(Number(p.get('s')))
+        const tx = Number(p.get('x')),
+          ty = Number(p.get('y')),
+          tw = Number(p.get('w')),
+          th = Number(p.get('h'))
+        const tile = rect.parse([tx, ty, tw, th])
+        const sx = p.get('sx'),
+          sy = p.get('sy')
+        const scroll = sx !== null && sy !== null ? point.parse([Number(sx), Number(sy)]) : undefined
+        const view = service.store.sceneView(projectId, revision)
+        const item = view.byId.get(itemId)
+        check(item && item.kind !== 'group', 'Unknown frame')
+        const data = await preview.tile(projectId, view.scene, item, scale, tile, scroll, req.signal)
+        return new Response(new Uint8Array(data), {
+          headers: {
+            'Content-Type': 'image/webp',
+            'Cache-Control': scroll ? 'no-store' : 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        })
+      } catch (e: any) {
+        if (e?.name === 'AbortError' || req.signal?.aborted) return new Response(null, { status: 204 })
+        return new Response(e?.message || 'Tile failed', { status: 500 })
+      }
+    }
     const names: Record<string, string> = {
       'index.html': 'text/html; charset=utf-8',
       'icons.js': 'application/javascript',
@@ -739,10 +846,16 @@ async function boot() {
       'inter.woff2': 'font/woff2',
       'dm.woff2': 'font/woff2',
     }
-    if (url.hostname !== 'shell' || !Object.hasOwn(names, name)) return new Response(null, { status: 404 })
-    return new Response(new Uint8Array(readFileSync(join(__dirname, name))), {
+    if (!Object.hasOwn(names, name)) return new Response(null, { status: 404 })
+    let bytes = shellFiles.get(name)
+    if (!bytes) {
+      bytes = new Uint8Array(readFileSync(join(__dirname, name)))
+      shellFiles.set(name, bytes)
+    }
+    return new Response(bytes, {
       headers: {
         'Content-Type': names[name],
+        'Cache-Control': name === 'index.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
         'Content-Security-Policy':
           "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src wmframe:; frame-src wmframe:; base-uri 'none'; form-action 'none'",
       },

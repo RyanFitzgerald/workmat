@@ -1,3 +1,5 @@
+import { getDescriptions } from '../src/core/contract'
+export const descriptions = getDescriptions()
 export * from '../src/core/service'
 export * from '../src/core/contract'
 export * from '../src/core/store'

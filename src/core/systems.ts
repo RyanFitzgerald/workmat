@@ -1,11 +1,19 @@
-import Ajv from 'ajv'
+import Ajv, { type ValidateFunction } from 'ajv'
 import { componentStarter } from './starter'
 import guide from '../../resources/systems/guide.json'
 import { check, type Ref } from './contract'
 import { Blobs, hash, json, media, pack, sums, unpack, verify, type Files } from './files'
-const ajv = new Ajv()
-const validate = ajv.compile(guide.manifestSchema),
-  tokensValid = ajv.compile(guide.tokenSchema)
+let ajv: Ajv | undefined
+let validateFn: ValidateFunction | undefined
+let tokensValidFn: ValidateFunction | undefined
+function validators() {
+  if (!ajv) {
+    ajv = new Ajv()
+    validateFn = ajv.compile(guide.manifestSchema)
+    tokensValidFn = ajv.compile(guide.tokenSchema)
+  }
+  return { ajv, validate: validateFn!, tokensValid: tokensValidFn! }
+}
 export const systemGuide = { ...guide, componentStarter }
 export type System = Ref & {
   name: string
@@ -22,6 +30,7 @@ export function buildSystem(
   input: { manifest: any; tokens: any; readme: string; files: Record<string, string> },
   original?: Files,
 ): System {
+  const { ajv, validate, tokensValid } = validators()
   const { manifest: m, tokens, readme } = input
   check(Boolean(validate(m)), ajv.errorsText(validate.errors))
   check(Boolean(tokensValid(tokens)), ajv.errorsText(tokensValid.errors))

@@ -112,6 +112,7 @@ export function listen(
   }
 }
 export function loopback(port: number, svc: Service, auth: Auth) {
+  const handlers = new Map<string, ReturnType<typeof toNodeHandler>>()
   const listener = httpServer(async (req, res) => {
     const deny = (status: number) => {
       res.writeHead(status)
@@ -126,11 +127,17 @@ export function loopback(port: number, svc: Service, auth: Auth) {
     if (!token || !auth(token)) return deny(401)
     if (req.method !== 'POST' || req.url !== '/mcp') return deny(405)
     try {
-      const handler = createMcpHandler(() => server(svc, () => auth(token)), {
-        legacy: 'stateless',
-        maxRequestBodySize: 91_000_000,
-      })
-      await toNodeHandler(handler, { maxRequestBodySize: 91_000_000 })(req, res)
+      let nodeHandler = handlers.get(token)
+      if (!nodeHandler) {
+        const handler = createMcpHandler(() => server(svc, () => auth(token)), {
+          legacy: 'stateless',
+          maxRequestBodySize: 91_000_000,
+        })
+        nodeHandler = toNodeHandler(handler, { maxRequestBodySize: 91_000_000 })
+        if (handlers.size >= 64) handlers.delete(handlers.keys().next().value!)
+        handlers.set(token, nodeHandler)
+      }
+      await nodeHandler(req, res)
     } catch {
       if (!res.headersSent) deny(500)
       else res.end()

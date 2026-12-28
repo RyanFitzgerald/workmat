@@ -373,19 +373,24 @@ export type Args<T extends Tool> = z.infer<z.ZodObject<(typeof tools)[T][1]>>
 export const schemas = Object.fromEntries(
   Object.entries(tools).map(([name, [, fields]]) => [name, z.strictObject(fields)]),
 )
-export const descriptions = Object.entries(tools).map(([name, [description]]) => ({
-  name,
-  description,
-  inputSchema: z.toJSONSchema(schemas[name], {
-    target: 'draft-7',
-    // Codex hides any tool whose schema has an `items` list. Zod still checks each position.
-    override({ jsonSchema: s }) {
-      if (!Array.isArray(s.items)) return
-      s.items = { type: 'number' }
-      delete s.additionalItems
-    },
-  }),
-}))
+const buildDescriptions = () =>
+  Object.entries(tools).map(([name, [description]]) => ({
+    name,
+    description,
+    inputSchema: z.toJSONSchema(schemas[name], {
+      target: 'draft-7',
+      // Codex hides any tool whose schema has an `items` list. Zod still checks each position.
+      override({ jsonSchema: s }) {
+        if (!Array.isArray(s.items)) return
+        s.items = { type: 'number' }
+        delete s.additionalItems
+      },
+    }),
+  }))
+let cachedDescriptions: ReturnType<typeof buildDescriptions> | undefined
+export function getDescriptions() {
+  return (cachedDescriptions ??= buildDescriptions())
+}
 export type Grant = {
   id: string
   label: string

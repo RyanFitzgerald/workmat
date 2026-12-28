@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  descriptions,
+  getDescriptions,
   schemas,
   check,
   failure,
@@ -16,7 +16,7 @@ import {
   type Item,
 } from './contract'
 import { bounds, place, overlaps } from './geometry'
-import { Store, page, changed, unique, ref, checkSystemChange } from './store'
+import { Store, page, changed, unique, ref, checkSystemChange, itemPaint } from './store'
 import { hash, json, bytes, MAX } from './files'
 import { answerWait, nextStep, optionItems, status } from './questions'
 import { addStarter, starterFiles } from './starter'
@@ -101,7 +101,7 @@ export function allow(g: Grant, tool: Tool, a: any) {
 // Actual calls still validate every argument, resource and revision in Service.call.
 export function toolsFor(g?: Grant) {
   if (!g) return []
-  return descriptions
+  return getDescriptions()
     .filter(({ name }) => {
       const can = (args: object) => {
         try {
@@ -243,23 +243,31 @@ export class Service {
         return db.list(a, g)
       case 'revision_list':
         return page(db.history(key), a, String(db.getProject(key).revision))
-      case 'revision_diff':
-        return changed(db.scene(key, a.from), db.scene(key, a.to))
+      case 'revision_diff': {
+        const from = db.sceneView(key, a.from),
+          to = db.sceneView(key, a.to)
+        return changed(from.scene, to.scene, from.placed, to.placed)
+      }
       case 'scene_read': {
         const p = db.getProject(key),
           revision = a.revision || p.revision
-        const { items, ...settings } = (a.scene as Scene) || db.scene(key, revision)
-        const rows = place({ items })
+        const view = a.scene ? undefined : db.sceneView(key, revision)
+        const s = (a.scene as Scene) || view!.scene
+        const { items: _items, ...settings } = s
+        const placed = view ? view.placed : place(s)
+        const paints = view ? (view.paints ??= new Map()) : undefined
+        const rows = placed
           .filter((i) => (!a.ids || a.ids.includes(i.id)) && (!a.region || overlaps(i.world, a.region)))
-          .map(({ html, text, ...i }) => {
+          .map((placedItem) => {
+            const { html, text, ...i } = placedItem
             if (a.source) return { ...i, html, text }
             if (g.id !== 'desktop') return i
-            const { id, name, parent, world, masked, depth, rect, z, visible, ...paint } = i
-            return {
-              ...i,
-              text,
-              paint: hash(json([html, text, paint, i.viewport || rect.slice(2), settings.system?.digest])),
+            let paint = paints?.get(placedItem.id)
+            if (!paint) {
+              paint = itemPaint(placedItem, settings.system?.digest)
+              paints?.set(placedItem.id, paint)
             }
+            return { ...i, text, paint }
           })
         // Agents see what needs attention without a separate call.
         const feedback = g.id !== 'desktop' && {
@@ -307,7 +315,7 @@ export class Service {
         return this.views.get(viewKey) || { camera: [0, 0, 1], tool: 'pan', overlays: true }
       case 'view_set': {
         const next = { ...this.views.get(viewKey), ...a }
-        const scene = db.scene(key)
+        const scene = db.sceneView(key).scene
         if (a.camera || a.focus === null) {
           delete next.focus
           delete next.slide
@@ -326,7 +334,9 @@ export class Service {
         if (a.focus !== undefined || a.slide !== undefined || a.camera) next.scroll = a.scroll
         next.tool ??= 'pan'
         next.overlays ??= true
+        this.views.delete(viewKey)
         this.views.set(viewKey, next)
+        if (this.views.size > 500) this.views.delete(this.views.keys().next().value!)
         return next
       }
       case 'asset_read': {
@@ -569,14 +579,16 @@ export class Service {
     const db = this.store,
       state = status(q)
     if (state === 'closed') return { ...q, status: state }
-    const asked = db.scene(key, q.revision),
-      now = db.scene(key),
-      ids = new Set([...optionItems(asked, q.options), ...optionItems(now, q.options)].map((i) => i.id))
+    const asked = db.sceneView(key, q.revision),
+      now = db.sceneView(key),
+      ids = new Set(
+        [...optionItems(asked.scene, q.options), ...optionItems(now.scene, q.options)].map((i) => i.id),
+      )
     return {
       ...q,
       status: state,
       // Options that were edited, moved or removed after the question.
-      changed: changed(asked, now).ids.filter((id) => ids.has(id)),
+      changed: changed(asked.scene, now.scene, asked.placed, now.placed).ids.filter((id) => ids.has(id)),
       comments: db
         .threads(key)
         .filter((t) => !t.done && t.itemId && ids.has(t.itemId))
@@ -635,8 +647,10 @@ export class Service {
         review: known ? undefined : { manifest: saved.manifest, update: !!prefs[row.id]?.digest },
         runs: Object.fromEntries(
           runs.map(({ plugin: _plugin, action, projectId, ...run }) => {
-            const item = (r?: number) =>
-              hash(json(this.store.scene(projectId, r).items.find((i) => i.id === run.itemId) ?? null))
+            const item = (r?: number) => {
+              const found = this.store.sceneView(projectId, r).byId.get(run.itemId!) ?? null
+              return hash(json(found))
+            }
             return [action, { ...run, stale: !!run.itemId && item(run.revision) !== item(revision) }]
           }),
         ),
@@ -779,8 +793,11 @@ export class Service {
       if (!a.draft) {
         const slot = [a.pluginId, a.action, a.projectId].join('/')
         // An older run can finish last. Keep the newer result.
-        if ((this.runs.get(slot)?.at ?? 0) <= run.at)
+        if ((this.runs.get(slot)?.at ?? 0) <= run.at) {
+          this.runs.delete(slot)
           this.runs.set(slot, { ...run, plugin: a.pluginId, action: a.action, projectId: a.projectId })
+          if (this.runs.size > 500) this.runs.delete(this.runs.keys().next().value!)
+        }
         this.changed?.('plugin_call', a.projectId)
       }
     }
@@ -838,7 +855,13 @@ export class Service {
             copy.id,
           )
         }
-        if (a.action === 'archive' || a.action === 'recover') p.archived = a.action === 'archive'
+        if (a.action === 'archive' || a.action === 'recover') {
+          p.archived = a.action === 'archive'
+          if (p.archived) {
+            for (const k of this.views.keys()) if (k.endsWith(':' + key)) this.views.delete(k)
+            for (const [k, v] of this.runs) if (v.projectId === key) this.runs.delete(k)
+          }
+        }
         if (a.name) p.name = a.name
         p.tags = unique([...(a.tags || p.tags), ...(a.addTags || [])]).filter(
           (t) => !a.removeTags?.some((s: string) => s.toLowerCase() === t.toLowerCase()),
@@ -851,7 +874,10 @@ export class Service {
       case 'scene_apply':
       case 'revision_restore': {
         db.checkBase(key, a.baseRevision)
-        const s = db.scene(key, tool === 'revision_restore' ? a.revision : undefined)
+        const prev = db.sceneView(key, a.baseRevision)
+        const s = structuredClone(
+          tool === 'revision_restore' ? db.sceneView(key, a.revision).scene : prev.scene,
+        )
         if (tool === 'scene_apply') apply(s, a.operations, (name) => this.inboxes.html(g.id, name))
         return db.commit(
           key,
@@ -864,6 +890,7 @@ export class Service {
               } as any
             )[tool],
           g,
+          prev,
         )
       }
       case 'asset_put': {

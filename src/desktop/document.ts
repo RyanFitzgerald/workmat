@@ -17,7 +17,7 @@ import type { System } from '../core/systems'
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
 const random = () => randomBytes(16).toString('hex')
 export const viewport = (i: Item) => i.viewport || [Math.ceil(i.rect[2]), Math.ceil(i.rect[3])]
-type Resource = { type: string; load: () => Buffer; path?: string }
+type Resource = { type?: string; hash?: string; load: () => Buffer; path?: string }
 export type DocumentData = {
   url: string
   html: string
@@ -93,6 +93,23 @@ function clean(html: string, warnings: string[]) {
   walk(doc)
   return serialize(doc)
 }
+const cleanCache = new Map<string, { html: string; warnings: string[] }>()
+function cleanCached(html: string, warnings: string[]) {
+  const key = hash(html)
+  const hit = cleanCache.get(key)
+  if (hit) {
+    cleanCache.delete(key)
+    cleanCache.set(key, hit)
+    for (const w of hit.warnings) warnings.push(w)
+    return hit.html
+  }
+  const localWarnings: string[] = []
+  const cleaned = clean(html, localWarnings)
+  cleanCache.set(key, { html: cleaned, warnings: localWarnings })
+  if (cleanCache.size > 256) cleanCache.delete(cleanCache.keys().next().value!)
+  for (const w of localWarnings) warnings.push(w)
+  return cleaned
+}
 export function componentHTML(sys: System, key: string, props: unknown) {
   check(sys.manifest.components?.exports.includes(key), 'Unknown component')
   check(isRecord(props), 'Invalid component properties')
@@ -152,6 +169,9 @@ const bridge = `(()=>{
 })()`
 export class Documents {
   docs = new Map<string, DocumentData>()
+  private mimeCache = new Map<string, string>()
+  private tokensCache = new Map<string, { css: Buffer; warnings: string[]; hosted: [string, string][] }>()
+  private defaultFont?: Buffer
   constructor(
     public store: () => Store,
     public assets: string,
@@ -184,9 +204,16 @@ export class Documents {
         return new Response(doc.html, { headers: { ...headers, 'Content-Type': 'text/html;charset=utf-8' } })
       const resource = doc.files.get(u.pathname.slice(1))
       if (!resource) return new Response(null, { status: 404 })
-      if (resource.path) return ranged(resource.path, resource.type, req.headers.get('range'), headers)
-      return new Response(new Uint8Array(resource.load()), {
-        headers: { ...headers, 'Content-Type': resource.type },
+      if (resource.path) return ranged(resource.path, resource.type!, req.headers.get('range'), headers)
+      const data = resource.load()
+      let type = resource.type
+      if (!type) {
+        type = (resource.hash && this.mimeCache.get(resource.hash)) || media(data)
+        if (resource.hash) this.mimeCache.set(resource.hash, type)
+        resource.type = type
+      }
+      return new Response(new Uint8Array(data), {
+        headers: { ...headers, 'Content-Type': type },
       })
     })
   }
@@ -203,23 +230,38 @@ export class Documents {
     // The gallery has no canvas shortcuts. Native controls must receive Space and Escape.
     let scripts = sample ? '' : `<script nonce="${nonce}">${bridge}</script>`
     if (sys) {
+      const assetFiles = new Set((sys.manifest.assets as any[]).map((a) => a.file))
       for (const [path, h] of Object.entries(sys.files)) {
         const load = () => db.blobs.get(h)
         if (path.endsWith('.woff2')) files.set(path, { type: 'font/woff2', load })
-        if (sys.manifest.assets.some((a: any) => a.file === path))
-          files.set(path, { type: media(load()), load })
+        else if (assetFiles.has(path)) files.set(path, { type: this.mimeCache.get(h), hash: h, load })
       }
-      let css = db.blobs.get(sys.files['tokens.css']).toString()
-      for (const f of sys.manifest.fonts)
-        if (f.hostedFamily) {
-          const h = this.hosted(f.hostedFamily)
-          if (h && db.blobs.has(h)) {
-            files.set(h, { type: 'font/woff2', load: () => db.blobs.get(h) })
-            css +=
-              '@font-face{font-family:"' + f.family + '";font-weight:' + f.weight + ';src:url(' + h + ')}'
-          } else warnings.push('Unavailable hosted font: ' + f.family)
-        }
-      files.set('tokens.css', { type: 'text/css', load: () => Buffer.from(css) })
+      const hostedSig = sys.manifest.fonts
+        .filter((f: any) => f.hostedFamily)
+        .map((f: any) => f.hostedFamily + ':' + (this.hosted(f.hostedFamily) || ''))
+        .join(',')
+      const tKey = sys.digest + '|' + hostedSig
+      let tok = this.tokensCache.get(tKey)
+      if (!tok) {
+        let css = db.blobs.get(sys.files['tokens.css']).toString()
+        const tokWarnings: string[] = []
+        const hosted: [string, string][] = []
+        for (const f of sys.manifest.fonts)
+          if (f.hostedFamily) {
+            const h = this.hosted(f.hostedFamily)
+            if (h && db.blobs.has(h)) {
+              hosted.push([h, f.family])
+              css +=
+                '@font-face{font-family:"' + f.family + '";font-weight:' + f.weight + ';src:url(' + h + ')}'
+            } else tokWarnings.push('Unavailable hosted font: ' + f.family)
+          }
+        tok = { css: Buffer.from(css), warnings: tokWarnings, hosted }
+        this.tokensCache.set(tKey, tok)
+        if (this.tokensCache.size > 32) this.tokensCache.delete(this.tokensCache.keys().next().value!)
+      }
+      for (const w of tok.warnings) warnings.push(w)
+      for (const [h] of tok.hosted) files.set(h, { type: 'font/woff2', load: () => db.blobs.get(h) })
+      files.set('tokens.css', { type: 'text/css', load: () => tok!.css })
       head += '<link rel="stylesheet" href="/tokens.css">'
       if (bundle && approved) {
         // Run our own bytes for built-ins, even if the local blob has changed.
@@ -252,36 +294,43 @@ export class Documents {
         files.set(h, { type: asset.mime, load: () => db.blobs.get(h), path: db.blobs.file(h) })
     }
     let markup = i.html || ''
-    const demo = exampleCode.trusted[hash(markup)]
-    if (demo === 'orbit' || (demo === 'roam' && approved)) {
-      const call = demo === 'orbit' ? 'wireOrbit' : 'wireRoam'
-      scripts +=
-        '<script nonce="' +
-        nonce +
-        '">(()=>{' +
-        exampleCode.script +
-        ';' +
-        call +
-        '(document.querySelector(".frame"))})()</script>'
+    if (i.kind === 'html' && markup.includes('frame')) {
+      const ex = getExampleCode()
+      const demo = ex.trusted[hash(markup)]
+      if (demo === 'orbit' || (demo === 'roam' && approved)) {
+        const call = demo === 'orbit' ? 'wireOrbit' : 'wireRoam'
+        scripts +=
+          '<script nonce="' +
+          nonce +
+          '">(()=>{' +
+          ex.script +
+          ';' +
+          call +
+          '(document.querySelector(".frame"))})()</script>'
+      }
     }
     const [w, h] = viewport(i)
+    let html: string
     if (i.kind === 'text') {
       const st = itemStyle(i)
       const file = i.style?.fontAsset || 'default.woff2'
       if (!i.style?.fontAsset)
-        files.set(file, { type: 'font/woff2', load: () => readFileSync(join(this.assets, 'inter.woff2')) })
+        files.set(file, {
+          type: 'font/woff2',
+          load: () => (this.defaultFont ??= readFileSync(join(this.assets, 'inter.woff2'))),
+        })
       const font = i.style?.fontAsset ? 'wmfont' : 'Inter'
-      markup = `<style>@font-face{font-family:${font};font-weight:100 900;src:url(/${file})}body{margin:0;font-family:${st.fontFamily.replace(/[^\w ,.-]/g, '')};font-size:${st.fontSize}px;line-height:${st.lineHeight};font-weight:${st.fontWeight};white-space:${st.whiteSpace};overflow-wrap:anywhere;letter-spacing:${st.letterSpacing}px;text-align:${st.textAlign};color:${st.color}}</style><body>${esc(i.text || '')}</body>`
+      html = `<!doctype html><html><head>${head}<style>@font-face{font-family:${font};font-weight:100 900;src:url(/${file})}body{margin:0;font-family:${st.fontFamily.replace(/[^\w ,.-]/g, '')};font-size:${st.fontSize}px;line-height:${st.lineHeight};font-weight:${st.fontWeight};white-space:${st.whiteSpace};overflow-wrap:anywhere;letter-spacing:${st.letterSpacing}px;text-align:${st.textAlign};color:${st.color}}</style></head><body>${esc(i.text || '')}${scripts}</body></html>`
+    } else if (i.kind === 'image') {
+      html = `<!doctype html><html><head>${head}</head><body style="margin:0;overflow:hidden"><img style="${styleText(mediaStyle(i, w, h))}" src="/${i.assetId}" alt="${esc(i.alt || '')}">${scripts}</body></html>`
+    } else if (i.kind === 'video') {
+      html = `<!doctype html><html><head>${head}</head><body style="margin:0;overflow:hidden"><video muted preload="auto" style="${styleText(mediaStyle(i, w, h))}" src="/${i.assetId}"></video>${scripts}</body></html>`
+    } else {
+      markup = cleanCached(markup.replaceAll('wm-system:', '/').replaceAll('wm-asset:', '/'), warnings)
+      html = markup
+        .replace(/<head(?:\s[^>]*)?>/i, (tag) => tag + head)
+        .replace('</body>', () => scripts + '</body>')
     }
-    if (i.kind === 'image') {
-      markup = `<body style="margin:0;overflow:hidden"><img style="${styleText(mediaStyle(i, w, h))}" src="/${i.assetId}" alt="${esc(i.alt || '')}"></body>`
-    }
-    if (i.kind === 'video')
-      markup = `<body style="margin:0;overflow:hidden"><video muted preload="auto" style="${styleText(mediaStyle(i, w, h))}" src="/${i.assetId}"></video></body>`
-    markup = clean(markup.replaceAll('wm-system:', '/').replaceAll('wm-asset:', '/'), warnings)
-    const html = markup
-      .replace(/<head(?:\s[^>]*)?>/i, (tag) => tag + head)
-      .replace('</body>', () => scripts + '</body>')
     const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline' wmframe://${host}; img-src data: wmframe://${host}; font-src data: wmframe://${host}; media-src ${i.kind === 'video' ? 'wmframe://' + host : "'none'"}; frame-src 'none'; connect-src 'none'; object-src 'none'`
     const doc = {
       url: 'wmframe://' + host + '/',
@@ -299,4 +348,7 @@ export class Documents {
   }
 }
 
-const exampleCode = JSON.parse(readFileSync(join(__dirname, 'example-behavior.json'), 'utf8'))
+let exampleCodeCache: { trusted: Record<string, string>; script: string } | undefined
+function getExampleCode() {
+  return (exampleCodeCache ??= JSON.parse(readFileSync(join(__dirname, 'example-behavior.json'), 'utf8')))
+}

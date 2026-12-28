@@ -41,7 +41,25 @@ type Version = Ref & { name: string; updated: number }
 type Entry = Scene & { projectId: string; revision: number }
 type Menu = { key: string; x: number; y: number }
 const narrow = () => innerWidth <= 940
+const timeListeners = new Set<() => void>()
+let timeTimer: number | undefined
+function subscribeTime(fn: () => void) {
+  timeListeners.add(fn)
+  if (!timeTimer)
+    timeTimer = window.setInterval(() => {
+      for (const listener of timeListeners) listener()
+    }, 30000)
+  return () => {
+    timeListeners.delete(fn)
+    if (!timeListeners.size && timeTimer) {
+      clearInterval(timeTimer)
+      timeTimer = undefined
+    }
+  }
+}
 function Time({ updated }: { updated: number }) {
+  const [, tick] = useState(0)
+  useEffect(() => subscribeTime(() => tick((n) => n + 1)), [])
   const date = new Date(updated)
   return (
     <time dateTime={date.toISOString()} title={date.toLocaleString()}>
@@ -97,11 +115,6 @@ function Sidebar({
   setQuery: (s: string) => void
   enter: () => void
 }) {
-  const [, tick] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => tick(Date.now()), 30000)
-    return () => clearInterval(t)
-  }, [])
   return (
     <>
       <button id="scrim" onClick={toggle} aria-label="Close sidebar" />
@@ -171,7 +184,10 @@ function Drawer({
   useEffect(() => {
     if (focus) document.getElementById('thread-' + focus)?.scrollIntoView({ block: 'nearest' })
   }, [focus, done])
-  const rows = comments.filter((t) => t.done === done)
+  const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
+  const threadIndex = useMemo(() => new Map(comments.map((t, idx) => [t.id, idx + 1])), [comments])
+  const openCount = useMemo(() => comments.filter((t) => !t.done).length, [comments])
+  const rows = useMemo(() => comments.filter((t) => t.done === done), [comments, done])
   return (
     <aside id="drawer">
       <div className="row">
@@ -181,7 +197,7 @@ function Drawer({
       <div className="tabs">
         {[false, true].map((v) => (
           <button className={v === done ? 'active' : ''} key={String(v)} onClick={() => show(v)}>
-            {v ? 'Resolved' : 'Open'} · {comments.filter((t) => v === t.done).length}
+            {v ? 'Resolved' : 'Open'} · {v ? comments.length - openCount : openCount}
           </button>
         ))}
       </div>
@@ -191,8 +207,17 @@ function Drawer({
       {rows.map((t) => {
         const selected = t.id === focus,
           original = t.area.map(Math.round),
-          current = anchor(t, items).map(Math.round),
-          i = items.find((i) => i.id === t.itemId)
+          i = t.itemId ? itemsById.get(t.itemId) : undefined,
+          current = (
+            i && t.normalized
+              ? [
+                  i.world[0] + t.normalized[0] * i.world[2],
+                  i.world[1] + t.normalized[1] * i.world[3],
+                  t.normalized[2] * i.world[2],
+                  t.normalized[3] * i.world[3],
+                ]
+              : anchor(t, items)
+          ).map(Math.round)
         return (
           <section
             className={'thread ' + (selected ? 'focus' : '')}
@@ -203,7 +228,7 @@ function Drawer({
             }}
           >
             <div className="row">
-              <span className="pinNo">{comments.indexOf(t) + 1}</span>
+              <span className="pinNo">{threadIndex.get(t.id)}</span>
               <b>{t.author}</b>
               <span className="meta">{elapsed(t.created)}</span>
               <button
@@ -341,15 +366,19 @@ function Home() {
     if (narrow()) collapse(true)
     clear()
   }
+  const keyRef = useRef(key)
+  keyRef.current = key
+  const bootedFor = useRef<{ projectId: string; revision: number } | undefined>(undefined)
   const reload = async () => {
     const [pr, sys, settings] = await Promise.all([all('project_list'), call('system_list'), local('prefs')])
     setProjects(pr.items)
     setSystems(sys.items)
     setPrefs(settings)
+    const activeKey = keyRef.current
     // The desktop and MCP both update the library. Retain the review only if its item still exists.
-    if (!key || !pr.items.some((item: Project) => item.id === key)) {
+    if (!activeKey || !pr.items.some((item: Project) => item.id === activeKey)) {
       pick((pr.items.find((item: Project) => item.id === settings.project) || pr.items[0])?.id || '')
-      if (key) {
+      if (activeKey) {
         resetReview()
         clear()
       }
@@ -360,6 +389,19 @@ function Home() {
     setTag((filter) => (filter && pr.items.some((item: Project) => item.tags.includes(filter)) ? filter : ''))
     return sys.items as Version[]
   }
+  const reloadProjects = async () => {
+    const pr = await all('project_list')
+    setProjects(pr.items)
+    const activeKey = keyRef.current
+    if (!activeKey || !pr.items.some((item: Project) => item.id === activeKey)) {
+      pick(pr.items[0]?.id || '')
+      if (activeKey) {
+        resetReview()
+        clear()
+      }
+    }
+    setTag((filter) => (filter && pr.items.some((item: Project) => item.tags.includes(filter)) ? filter : ''))
+  }
   const update = async (id: string) => {
     const data = await all('comment_list', { projectId: id })
     loadComments(data.items)
@@ -368,11 +410,33 @@ function Home() {
     loadPlugins(await local('plugins', key ? { projectId: key, revision: revision || p.revision } : {}))
   const latestPlugins = useRef(reloadPlugins)
   latestPlugins.current = reloadPlugins
+  const drawerRef = useRef(drawer)
+  drawerRef.current = drawer
+  const hasAutoPluginsRef = useRef(false)
+  hasAutoPluginsRef.current = plugins.some((pl) => pl.on && pl.auto.length > 0)
   useEffect(() => {
-    void reloadPlugins()
-  }, [key, revision, p?.revision])
+    if (
+      bootedFor.current &&
+      bootedFor.current.projectId === key &&
+      bootedFor.current.revision === (revision || p?.revision)
+    )
+      return
+    if (drawerRef.current === 'plugins' || hasAutoPluginsRef.current) void reloadPlugins()
+  }, [key, revision, p?.revision, drawer === 'plugins'])
   useEffect(() => {
-    reload()
+    void local('bootstrap').then((data) => {
+      setProjects(data.projects)
+      setSystems(data.systems)
+      setPrefs(data.prefs)
+      if (data.projectId) {
+        bootedFor.current = { projectId: data.projectId, revision: data.scene?.revision || 1 }
+        pick(data.projectId)
+        if (data.scene) loadScene(data.scene)
+        revisions(data.history || [])
+        loadComments(data.comments || [])
+      }
+      if (data.plugins) loadPlugins(data.plugins)
+    })
     return listen(async (event) => {
       if (event.updateState) return
       if (event.error) {
@@ -388,6 +452,15 @@ function Home() {
       if (event.kind === 'plugin_call' || event.kind === 'plugin_apply') {
         if (event.kind === 'plugin_apply') tell('A plugin is waiting for your review.')
         return latestPlugins.current()
+      }
+      if (event.kind === 'comment_write') {
+        if (event.subject === keyRef.current) await update(keyRef.current!)
+        await reloadProjects()
+        return
+      }
+      if (event.kind === 'scene_apply' || event.kind === 'revision_restore') {
+        await reloadProjects()
+        return
       }
       const versions = await reload()
       const link = event.link
@@ -408,10 +481,9 @@ function Home() {
         const sys = versions.find((v) => v.id === event.id)
         if (sys) openSystem(sys)
       }
-      if (event.kind === 'comment_write' && event.subject === key) await update(key)
       if (event.refresh) refresh((g) => g + 1)
     })
-  }, [key])
+  }, [])
   useEffect(() => {
     if (!prefs) return
     const media = matchMedia('(prefers-color-scheme: dark)')
@@ -422,23 +494,44 @@ function Home() {
   }, [prefs])
   useEffect(() => {
     if (!key) return
-    let alive = true
-    Promise.all([all('revision_list', { projectId: key }), all('comment_list', { projectId: key })]).then(
-      ([rows, threads]) => {
-        if (alive) {
-          revisions(rows.items)
-          loadComments(threads.items)
-        }
-      },
+    if (
+      bootedFor.current &&
+      bootedFor.current.projectId === key &&
+      bootedFor.current.revision === p?.revision
     )
+      return
+    let alive = true
+    all('revision_list', { projectId: key }).then((rows) => {
+      if (alive) revisions(rows.items)
+    })
     return () => {
       alive = false
     }
   }, [key, p?.revision])
   useEffect(() => {
     if (!key) return
+    if (bootedFor.current && bootedFor.current.projectId === key) return
     let alive = true
-    all('scene_read', { projectId: key, revision: revision || p.revision }).then((data) => {
+    all('comment_list', { projectId: key }).then((threads) => {
+      if (alive) loadComments(threads.items)
+    })
+    return () => {
+      alive = false
+    }
+  }, [key])
+  useEffect(() => {
+    if (!key) return
+    const targetRev = revision || p.revision
+    if (
+      bootedFor.current &&
+      bootedFor.current.projectId === key &&
+      bootedFor.current.revision === targetRev
+    ) {
+      bootedFor.current = undefined
+      return
+    }
+    let alive = true
+    all('scene_read', { projectId: key, revision: targetRev }).then((data) => {
       if (!alive) return
       if (scene?.projectId === key && scene.revision !== data.revision && !revision)
         tell(
@@ -453,6 +546,8 @@ function Home() {
       alive = false
     }
   }, [key, revision, p?.revision])
+  const uiStateRef = useRef({ settingsEntry, menu, system, drawer })
+  uiStateRef.current = { settingsEntry, menu, system, drawer }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
@@ -466,20 +561,21 @@ function Home() {
           field.current?.select()
         })
       }
-      if (k === 'escape' && !settingsEntry) {
-        if (menu) popup(undefined)
+      const st = uiStateRef.current
+      if (k === 'escape' && !st.settingsEntry) {
+        if (st.menu) popup(undefined)
         else if (field.current === document.activeElement) {
           search('')
           field.current?.blur()
-        } else if (system) select(undefined)
-        else if (drawer) {
+        } else if (st.system) select(undefined)
+        else if (st.drawer) {
           openDrawer('')
           target(undefined)
         }
       }
     }
     const resize = () => {
-      if (!settingsEntry && narrow()) collapse(true)
+      if (!uiStateRef.current.settingsEntry && narrow()) collapse(true)
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('resize', resize)
@@ -487,8 +583,13 @@ function Home() {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('resize', resize)
     }
-  })
-  const items = useMemo(() => (scene ? visible(scene) : []), [scene])
+  }, [])
+  const items = useMemo(() => {
+    if (!scene) return []
+    const raw = scene.items as Placed[]
+    if (!raw.length || 'world' in raw[0]) return raw.filter((i) => !i.hidden && i.kind !== 'group')
+    return visible(scene)
+  }, [scene])
   const frames = items.filter((i) => i.kind !== 'text')
   const frame =
     frames.find((i) => i.id === picked) ||
@@ -567,6 +668,14 @@ function Home() {
   const active = scene?.projectId === key && p && scene
   const show = (key: string, x: number, y: number) => popup({ key, x, y })
   const rev = scene?.revision || 1
+  const selection = useMemo(() => ({ projectId: key || '', revision: rev }), [key, rev])
+  const showQuestion = !!(question && slide < 0 && active && !system && !settingsEntry)
+  useEffect(() => {
+    document.body.classList.toggle('has-question', showQuestion)
+    return () => {
+      document.body.classList.remove('has-question')
+    }
+  }, [showQuestion])
   const change = (r: number) => {
     view(r === p.revision ? undefined : r)
     popup(undefined)
@@ -770,11 +879,11 @@ function Home() {
                 <div className="divide" />
                 <LibraryActions item={{ ...p, revision: rev }} />
               </header>
-              <div id="workspace" hidden={!!system}>
+              <div id="workspace" className={drawer ? 'has-drawer' : undefined} hidden={!!system}>
                 <Canvas
                   key={key}
                   ref={canvas}
-                  selection={{ projectId: key, revision: rev }}
+                  selection={selection}
                   {...{ items, scene, comments, choose, focus, slide, present, generation }}
                   hidden={!!system || !!settingsEntry}
                   {...(drawer === 'plugins' && {

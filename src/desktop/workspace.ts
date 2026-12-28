@@ -62,7 +62,7 @@ export class Workspace {
       'The Workmat library is missing. Reconnect the drive or locate the library.',
     )
     const db = new Store(root, samples)
-    this.save()
+    if (!existsSync(this.path)) this.save()
     return db
   }
   auth(token: string) {
