@@ -1,5 +1,6 @@
 ---
 import logo from '../../../resources/assets/light.svg?url'
+import { version } from '../../../package.json'
 import mark from '../../../resources/assets/mark.svg?url'
 import share from '../assets/workmat-share.png'
 import GitHubMark from '../components/GitHubMark.astro'
@@ -51,9 +52,14 @@ const pages = [
       Skip to content
     </a>
     <header class="wrap">
-      <a href="/" aria-label="Workmat home">
-        <img src={logo} alt="Workmat" width="151" height="21" />
-      </a>
+      <div class="home">
+        <a href="/" aria-label="Workmat home">
+          <img src={logo} alt="Workmat" width="151" height="21" />
+        </a>
+        <a class="release" href="/changelog/" aria-label={`Version ${version}, changelog`}>
+          v{version}
+        </a>
+      </div>
       <nav aria-label="Main">
         {pages.map(([label, href]) => (
           <a href={href} aria-current={Astro.url.pathname === href ? 'page' : undefined}>

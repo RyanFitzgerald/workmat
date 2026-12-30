@@ -112,6 +112,7 @@ a[aria-current] {
 }
 header,
 nav,
+.home,
 .github,
 .button,
 .text-link {
@@ -121,6 +122,16 @@ nav,
 header {
   justify-content: space-between;
   height: 76px;
+}
+.home {
+  gap: 10px;
+}
+.release {
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--slate);
+  font: 12px/1.2 var(--mono);
 }
 nav {
   gap: 34px;
@@ -261,7 +272,7 @@ footer a {
     margin-top: 2px;
   }
 }
-@media (max-width: 580px) {
+@media (max-width: 640px) {
   header {
     height: auto;
     padding-block: 18px;
@@ -278,6 +289,11 @@ footer a {
     right: 5%;
     top: 10px;
     padding: 7px 10px;
+  }
+}
+@media (max-width: 350px) {
+  .release {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
