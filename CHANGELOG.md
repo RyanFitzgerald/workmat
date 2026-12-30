@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4
+
+- **Your library takes much less space.** Workmat now compresses every saved revision. In our test, a 248 MB database became 10 MB. Nothing is removed, and you and your agents still get the full HTML of every revision.
+- **The first start after this update converts your library.** It takes a few seconds, or longer for a large library. Workmat saves a backup of the database first and deletes that backup after 14 days, so the space becomes free then. If the conversion cannot finish, for example on a full disk, Workmat opens as before and tries again at the next start.
+- Workmat 0.2.3 and earlier cannot open a converted library. Exported `.workmat` files work in both.
+- **See which projects use the most space.** **Settings → Storage** lists each project with its size, last change and number of revisions. Sort by size or by age, and select a project to open it.
+- **Delete projects permanently.** Projects in Trash still use disk space. Select **Delete permanently** in **Settings → Storage** to free it. Agents can move a project to Trash, but only you can delete it permanently.
+
 ## 0.2.3
 
 - **Workmat links no longer open to a blank canvas.** A link to the project you already had open, or to your last project when Workmat was starting, could clear the canvas until you switched to another project and back. Selecting a waiting question in the menu bar had the same problem.
