@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { join } from 'node:path'
-import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, existsSync, rmSync, statSync } from 'node:fs'
 import {
   check,
   id,
@@ -136,6 +137,9 @@ export function itemPaint(i: Placed, systemDigest?: string) {
   } = i
   return hash(json([html, text, paint, i.viewport || rect.slice(2), systemDigest]))
 }
+// A revision holds the whole canvas. Version 2 of the library compresses each one.
+const unzip = (data: string | Uint8Array) =>
+  typeof data === 'string' ? data : zstdDecompressSync(data).toString()
 export class Store {
   db: DatabaseSync
   blobs: Blobs
@@ -144,6 +148,24 @@ export class Store {
   private sceneBytes = 0
   private systemCache = new Map<string, System>()
   private latestSystem = new Map<string, System>()
+  private compressed: boolean
+  // True if opening this library converts it, which can take a while.
+  static outdated(root: string) {
+    const file = join(root, 'workmat.sqlite')
+    if (!existsSync(file)) return false
+    let db: DatabaseSync | undefined
+    try {
+      db = new DatabaseSync(file, { readOnly: true })
+      return (
+        db.prepare('PRAGMA user_version').get()!.user_version === 1 &&
+        !!db.prepare('SELECT 1 FROM revisions LIMIT 1').get()
+      )
+    } catch {
+      return false
+    } finally {
+      db?.close()
+    }
+  }
   constructor(
     public root: string,
     samples?: string,
@@ -154,7 +176,8 @@ export class Store {
     this.db.exec(
       `PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-32000;`,
     )
-    if (Number(this.one('PRAGMA user_version').user_version) > 1) {
+    const version = Number(this.one('PRAGMA user_version').user_version)
+    if (version > 2) {
       this.db.close()
       throw Error('Workspace needs a newer Workmat version')
     }
@@ -173,7 +196,7 @@ export class Store {
   CREATE TABLE IF NOT EXISTS receipts(client TEXT,id TEXT,hash TEXT,data TEXT,PRIMARY KEY(client,id));
   CREATE TABLE IF NOT EXISTS plugins(id TEXT PRIMARY KEY,digest TEXT,actor TEXT,client TEXT,updated INTEGER);
   CREATE TABLE IF NOT EXISTS events(sequence INTEGER PRIMARY KEY,kind TEXT,subject TEXT,actor TEXT,created INTEGER);
-  PRAGMA user_version=1;`)
+  PRAGMA user_version=${version || 1};`)
     const projectCols = new Set(this.all('PRAGMA table_info(projects)').map((c: any) => c.name))
     if (!projectCols.has('system')) {
       this.db.exec(
@@ -186,6 +209,8 @@ export class Store {
         `ALTER TABLE systems ADD COLUMN name TEXT; UPDATE systems SET name=json_extract(data,'$.name');`,
       )
     }
+    this.compressed = version === 2 || this.compress()
+    if (version === 2) this.dropUpgradeBackup()
     if (samples && !this.one('SELECT 1 FROM systems LIMIT 1')) {
       this.transaction(() => {
         for (const name of ['workmat', 'orbit', 'roam']) {
@@ -194,6 +219,57 @@ export class Store {
         }
       })
     }
+  }
+  // Runs once for a library from Workmat 0.2.3 or earlier. If it fails, for example on a full
+  // disk, the library stays in the old format and the next start tries again.
+  private compress() {
+    const folder = join(this.root, 'backups')
+    const backup = join(folder, new Date().toISOString().replaceAll(':', '-') + '.upgrade.sqlite')
+    try {
+      if (this.one('SELECT 1 FROM revisions LIMIT 1')) {
+        mkdirSync(folder, { recursive: true })
+        this.run('VACUUM INTO ?', backup)
+      }
+      this.transaction(() => {
+        for (const { id } of this.all('SELECT rowid id FROM revisions')) {
+          const { data } = this.one('SELECT data FROM revisions WHERE rowid=?', id)
+          const small = zstdCompressSync(data)
+          check(unzip(small) === data, 'Compression check failed')
+          this.run('UPDATE revisions SET data=? WHERE rowid=?', small, id)
+        }
+        this.db.exec('PRAGMA user_version=2')
+      })
+    } catch (e) {
+      console.error('Workmat could not compress the library.', e)
+      // Nothing changed. Do not collect a full copy at each start.
+      if (existsSync(backup)) rmSync(backup)
+      return false
+    }
+    try {
+      this.shrink()
+    } catch (e) {
+      console.error('Workmat could not shrink the database.', e)
+    }
+    return true
+  }
+  // The upgrade saves a full copy of the old database. Two weeks later it only takes up space.
+  private dropUpgradeBackup() {
+    const folder = join(this.root, 'backups')
+    try {
+      for (const name of existsSync(folder) ? readdirSync(folder) : []) {
+        const file = join(folder, name)
+        if (name.endsWith('.upgrade.sqlite') && Date.now() - statSync(file).mtimeMs > 14 * 86400000)
+          rmSync(file)
+      }
+    } catch (e) {
+      console.error('Workmat could not remove an old upgrade backup.', e)
+    }
+  }
+  // The first call rewrites the whole database. Later calls only trim it.
+  private shrink() {
+    if (this.one('PRAGMA auto_vacuum').auto_vacuum !== 2)
+      this.db.exec('PRAGMA auto_vacuum=INCREMENTAL; VACUUM')
+    this.db.exec('PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE)')
   }
   private stmt(sql: string) {
     let s = this.stmts.get(sql)
@@ -333,10 +409,7 @@ export class Store {
     // The project is already gone. A locked file or a full disk must not report a failed deletion.
     try {
       for (const h of files) rmSync(this.blobs.file(h), { force: true })
-      // ponytail: the first purge rewrites the whole database (5 s for 250 MB). Later ones only trim it.
-      if (this.one('PRAGMA auto_vacuum').auto_vacuum !== 2)
-        this.db.exec('PRAGMA auto_vacuum=INCREMENTAL; VACUUM')
-      this.db.exec('PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE)')
+      this.shrink()
     } catch (e) {
       console.error('Workmat could not free all the space of a deleted project.', e)
     }
@@ -367,13 +440,14 @@ export class Store {
     }
     const row = this.one('SELECT data FROM revisions WHERE project=? AND revision=?', key, revision)
     check(row, 'Revision not found', 'NOT_FOUND')
-    const parsed: Scene = JSON.parse(row.data)
+    const data = unzip(row.data)
+    const parsed: Scene = JSON.parse(data)
     const view: SceneView = {
       revision,
       scene: parsed,
       byId: new Map(parsed.items.map((i) => [i.id, i])),
       placed: place(parsed),
-      bytes: row.data.length,
+      bytes: data.length,
     }
     this.cacheScene(cacheKey, view)
     return view
@@ -385,7 +459,7 @@ export class Store {
       rev || this.getProject(key).revision,
     )
     check(row, 'Revision not found', 'NOT_FOUND')
-    return JSON.parse(row.data)
+    return JSON.parse(unzip(row.data))
   }
   history(key: string) {
     return this.all(
@@ -459,7 +533,8 @@ export class Store {
     const diff = changed(prev?.scene || { items: [] }, next, prev?.placed, placed),
       revision = p.revision + 1,
       now = Date.now()
-    this.run('INSERT INTO revisions VALUES(?,?,?,?,?,?)', key, revision, summary, g.label, now, serialized)
+    const data = this.compressed ? zstdCompressSync(serialized) : serialized
+    this.run('INSERT INTO revisions VALUES(?,?,?,?,?,?)', key, revision, summary, g.label, now, data)
     this.run(
       'UPDATE projects SET revision=?,updated=?,system=? WHERE id=?',
       revision,

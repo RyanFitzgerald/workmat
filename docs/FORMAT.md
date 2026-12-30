@@ -37,6 +37,8 @@ The [starter archive](../examples/starter-ui.zip) uses the same format. The ZIP 
 
 The default location is `~/Library/Application Support/Workmat/Library` on macOS or `%APPDATA%\Workmat\Library` on Windows. The profile stores `preferences.json`, including the library pointer, local approvals, the plugins that are on, hashed client keys and theme. The location selected in **Settings → Storage** contains the SQLite database, asset bytes, plugin files, captured feedback, previews and database backups. The app uses SQLite write-ahead logging.
 
+Revisions in the database are compressed with Zstandard. Agents, exports and `.workmat` files always contain the full source. Workmat converts a library from 0.2.3 or earlier the first time it opens it, and saves a database backup first. Workmat 0.2.3 and earlier cannot open a converted library. To go back, restore that backup. Its name ends in `.upgrade.sqlite`. Workmat deletes it 14 days later.
+
 **Change folder** copies to a staging directory, compares file hashes, opens the new database, runs its integrity check and then changes the pointer. Workmat keeps the old copy. If a removable drive is missing at launch, reconnect it or select an existing library directory containing `workmat.sqlite`.
 
 **Storage** lists each project with the size of its revisions and assets. Moving a project to Trash keeps its data. **Delete permanently** removes a project in Trash from the database, deletes the files that nothing else uses and shrinks the database. Earlier database backups still contain the project.

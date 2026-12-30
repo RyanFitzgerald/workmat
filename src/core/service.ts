@@ -378,16 +378,14 @@ export class Service {
           Array.from(new Set([...Object.keys(l), ...Object.keys(r)])).filter((k) => l[k] !== r[k])
         const vars = (o: any) => Object.assign({}, ...Object.values(o.tokens))
         const affected = db
-          .all(
-            "SELECT p.id,r.data FROM projects p JOIN revisions r ON p.id=r.project AND p.revision=r.revision WHERE json_extract(r.data,'$.system.digest')=?",
-            first.digest,
-          )
+          .all("SELECT id FROM projects WHERE json_extract(system,'$.digest')=?", first.digest)
           .filter((p) => !g.projects || g.projects.includes(p.id))
           .map((p) => ({
             projectId: p.id,
-            frames: JSON.parse(p.data)
-              .items.filter((i: Item) => i.kind === 'html')
-              .map((i: Item) => i.id),
+            frames: db
+              .scene(p.id)
+              .items.filter((i) => i.kind === 'html')
+              .map((i) => i.id),
           }))
         return {
           files: changes(first.files, second.files),

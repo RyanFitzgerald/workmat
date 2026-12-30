@@ -24,6 +24,7 @@ The [desktop workflow](../.github/workflows/desktop.yml) runs these checks on ma
 | `npm run test:questions` | Questions, answers, comments, and hand-off between two agents |
 | `npm run test:video` | Playback, exact frames, frame comments, and unsupported files |
 | `npm run test:settings` | Agent access, backups, and library moves |
+| `npm run test:upgrade` | Conversion of an older library and the wait for agents |
 | `npm run test:library` | Export, project sizes, Trash, restoration, permanent deletion, and version pins |
 | `npm run test:components` | All 16 starter controls, script approval, keyboard use, and properties |
 | `npm run test:plugins` | Included plugins, review and updates, sandbox limits, marks, automatic checks, and sharing |

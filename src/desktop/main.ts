@@ -13,7 +13,7 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron'
 import { join, extname, basename } from 'node:path'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { parseLink, linkServer, linkPort, workmatLink } from '../core/links'
@@ -34,7 +34,8 @@ import { Workspace } from './workspace'
 import { connectionSettings, issue, unlock, manualConfiguration, revoke } from './connections'
 import { installLauncher, pathTarget, enableCommand, type Runtime } from './launcher'
 import { listen, loopback } from './transport'
-import { relay } from './relay'
+import { relay, upgradeMarker } from './relay'
+import { upgradeNotice } from './upgrade'
 import { createTray } from './tray'
 import { updatable, updates } from './updates'
 
@@ -786,6 +787,11 @@ async function boot() {
     if (picked.canceled || !existsSync(join(picked.filePaths[0], 'workmat.sqlite'))) return app.quit()
     workspace.save({ root: picked.filePaths[0] })
   }
+  // Agents wait while this file exists.
+  const marker = upgradeMarker(profile)
+  const outdated = Store.outdated(workspace.conf.root)
+  if (outdated) writeFileSync(marker, '')
+  const notice = outdated && !serviceOnly ? await upgradeNotice() : undefined
   const db = workspace.open(samples)
   service = new Service(db, () => workspace.conf)
   docs = new Documents(
@@ -910,6 +916,7 @@ async function boot() {
     idleCheck,
     (handle) => unlock(workspace, safeStorage, handle),
   )
+  rmSync(marker, { force: true })
   if (workspace.conf.port) handleHttp(workspace.conf.port)
   // A taken port only drops the http form of links. Test profiles use a free port.
   links = linkServer(isolated ? 0 : linkPort, followLink)
@@ -930,8 +937,10 @@ async function boot() {
     },
     quit: () => app.quit(),
   })
-  if (!serviceOnly || pendingLink) openWindow()
-  else {
+  if (!serviceOnly || pendingLink) {
+    openWindow()
+    if (notice) win!.once('show', () => notice.destroy())
+  } else {
     app.dock?.hide()
     idleCheck()
   }

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { lstatSync, chmodSync, mkdirSync } from 'node:fs'
+import { lstatSync, statSync, chmodSync, mkdirSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { join, resolve } from 'node:path'
 import { hash } from '../core/files'
@@ -16,6 +16,15 @@ export function ensureSocketDirectory(path: string) {
   const st = lstatSync(dir)
   check(st.isDirectory() && st.uid === process.getuid!(), 'Unsafe socket directory')
   chmodSync(dir, 0o700)
+}
+// Workmat keeps this file while it converts a library. A crash can leave an old one behind.
+export const upgradeMarker = (profile: string) => join(profile, 'upgrading')
+export function upgrading(profile: string) {
+  try {
+    return Date.now() - statSync(upgradeMarker(profile)).mtimeMs < 10 * 60000
+  } catch {
+    return false
+  }
 }
 function startService(args: string[], failed: () => void) {
   const env = { ...process.env }
@@ -69,6 +78,8 @@ export function relay(profile: string, launchArgs: string[], done: (n: number) =
       if (connected) return done(0)
       if (denied) return blocked()
       if (++attempts === 1) startService(launchArgs, blocked)
+      // The full wait starts again once the conversion ends.
+      if (upgrading(profile)) attempts = 1
       if (attempts > 120) return fail('Workmat service unavailable')
       setTimeout(connect, 100)
     })

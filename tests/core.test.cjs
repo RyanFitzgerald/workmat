@@ -1,8 +1,21 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { mkdtempSync, existsSync, readFileSync, rmSync, mkdirSync } = require('node:fs')
+const {
+  mkdtempSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  readdirSync,
+  statSync,
+  utimesSync,
+  rmSync,
+  mkdirSync,
+} = require('node:fs')
 const { tmpdir } = require('node:os')
-const { join } = require('node:path')
+const { join, basename } = require('node:path')
+const { randomBytes } = require('node:crypto')
+const { zstdDecompressSync } = require('node:zlib')
+const { DatabaseSync } = require('node:sqlite')
 const { spawnSync } = require('node:child_process')
 const {
   Store,
@@ -18,6 +31,8 @@ const {
   bundleKey,
   parsePlugin,
   pluginInput,
+  upgrading,
+  upgradeMarker,
 } = require('../test-results/core.cjs')
 function sandbox(t) {
   const dir = mkdtempSync(join(tmpdir(), 'workmat-'))
@@ -302,6 +317,139 @@ test('Trash survives a restart and keeps versions together across project and sy
   assert.equal(call('system_list').items.length, 2)
   assert.equal(call('scene_read', { projectId, revision: 2 }).system.version, '1.0.0')
 })
+test('an older library is backed up and compressed once, and survives a failed upgrade', (t) => {
+  const { create, call, service, ws } = sandbox(t)
+  const projectId = create()
+  const system = call('system_guide').example
+  const draft = call('system_apply', {
+    baseDraft: 0,
+    manifest: system.manifest,
+    tokens: system.tokens,
+    readme: system.readme,
+    requestId: 'draft',
+  })
+  const pin = call('system_publish', { systemId: draft.id, baseDraft: draft.draft, requestId: 'publish' })
+  const edit = (html, baseRevision) =>
+    call('scene_apply', {
+      projectId,
+      baseRevision,
+      requestId: 'edit-' + baseRevision,
+      operations: [
+        baseRevision === 1
+          ? { op: 'create', id: 'page', kind: 'html', rect: [0, 0, 80, 60], html }
+          : { op: 'update', id: 'page', html },
+      ],
+    })
+  const html = '<p>Olá, 世界 🌍</p>'.repeat(20000)
+  edit(html, 1)
+  call('system_bind', { projectId, baseRevision: 2, system: pin, requestId: 'bind' })
+  const read = () =>
+    [1, 2, 3].map((revision) => call('scene_read', { projectId, revision, source: true }).items)
+  const expected = read()
+  const path = join(ws.conf.root, 'workmat.sqlite')
+  const backups = () =>
+    existsSync(join(ws.conf.root, 'backups')) ? readdirSync(join(ws.conf.root, 'backups')) : []
+  const raw = (fn) => {
+    const db = new DatabaseSync(path)
+    try {
+      return fn(db)
+    } finally {
+      db.close()
+    }
+  }
+  const types = () =>
+    raw((db) =>
+      db
+        .prepare('SELECT DISTINCT typeof(data) t FROM revisions')
+        .all()
+        .map((r) => r.t),
+    )
+  const reopen = () => {
+    service.store.close()
+    service.store = ws.open()
+  }
+  // Put the library back in the format of 0.2.3.
+  service.store.close()
+  raw((db) => {
+    for (const { id, data } of db.prepare('SELECT rowid id,data FROM revisions').all())
+      db.prepare('UPDATE revisions SET data=? WHERE rowid=?').run(zstdDecompressSync(data).toString(), id)
+    db.exec('PRAGMA user_version=1; PRAGMA auto_vacuum=NONE; VACUUM')
+  })
+  const before = statSync(path).size
+  assert.deepEqual(types(), ['text'])
+  assert.deepEqual(backups(), [])
+  // A file in place of the backup folder stops the upgrade. The library still opens and saves.
+  writeFileSync(join(ws.conf.root, 'backups'), '')
+  const { error } = console
+  console.error = () => {}
+  service.store = ws.open()
+  console.error = error
+  assert.deepEqual(read(), expected)
+  edit(html + '4', 3)
+  service.store.close()
+  assert.deepEqual(types(), ['text'])
+  rmSync(join(ws.conf.root, 'backups'))
+  // A failure after the backup removes it and leaves every revision as it was.
+  raw((db) =>
+    db.exec(
+      "CREATE TRIGGER stop BEFORE UPDATE ON revisions WHEN old.revision=3 BEGIN SELECT RAISE(ABORT,'stop'); END",
+    ),
+  )
+  console.error = () => {}
+  service.store = ws.open()
+  console.error = error
+  assert.deepEqual(read(), expected)
+  service.store.close()
+  assert.deepEqual(types(), ['text'])
+  assert.deepEqual(backups(), [])
+  raw((db) => db.exec('DROP TRIGGER stop'))
+  service.store = ws.open()
+  assert.deepEqual(read(), expected)
+  assert.equal(call('scene_read', { projectId, source: true }).items[0].html, html + '4')
+  assert.deepEqual(call('system_diff', { systemId: pin.id, from: pin.version, to: pin.version }).affected, [
+    { projectId, frames: ['page'] },
+  ])
+  edit(html + '5', 4)
+  assert.equal(backups().length, 1)
+  reopen()
+  assert.equal(backups().length, 1)
+  assert.equal(call('scene_read', { projectId, source: true }).items[0].html, html + '5')
+  assert.equal(service.store.one('PRAGMA integrity_check').integrity_check, 'ok')
+  service.store.close()
+  assert.deepEqual(types(), ['blob'])
+  assert(statSync(path).size < before / 4)
+  // The backup goes away two weeks after the upgrade. Backups that the user made stay.
+  const kept = join(ws.conf.root, 'backups', backups()[0])
+  assert.match(kept, /\.upgrade\.sqlite$/)
+  const manual = join(ws.conf.root, 'backups', '2026-01-01T00-00-00.000Z.sqlite')
+  writeFileSync(manual, '')
+  const days = (n) => new Date(Date.now() - n * 86400000)
+  utimesSync(manual, days(90), days(90))
+  utimesSync(kept, days(13), days(13))
+  service.store = ws.open()
+  service.store.close()
+  assert(existsSync(kept))
+  // The backup keeps the old format, so an older Workmat can open it.
+  const old = new DatabaseSync(kept)
+  assert.equal(old.prepare('PRAGMA user_version').get().user_version, 1)
+  assert.equal(
+    JSON.parse(old.prepare('SELECT data FROM revisions WHERE revision=4').get().data).items[0].html,
+    html + '4',
+  )
+  old.close()
+  utimesSync(kept, days(15), days(15))
+  service.store = ws.open()
+  assert.deepEqual(backups(), [basename(manual)])
+})
+test('agents wait for a library upgrade, but not for a file that a crash left', (t) => {
+  const { dir } = sandbox(t)
+  assert(!upgrading(dir))
+  writeFileSync(upgradeMarker(dir), '')
+  assert(upgrading(dir))
+  const old = new Date(Date.now() - 11 * 60000)
+  utimesSync(upgradeMarker(dir), old, old)
+  assert(!upgrading(dir))
+})
 test('permanent deletion needs Trash, frees space and keeps files that other data uses', (t) => {
   const { create, call, db } = sandbox(t)
   const image = (n) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><!--${n}--></svg>`)
@@ -314,6 +462,8 @@ test('permanent deletion needs Trash, frees space and keeps files that other dat
     preferred = put({ projectId }, 'preferred'),
     inSystem = put({ projectId }, 'system')
   put({ projectId: other }, 'shared')
+  // Random text barely compresses.
+  const noise = randomBytes(1.5e6).toString('base64')
   const { example } = call('system_guide')
   put({ systemId: example.manifest.id }, 'system')
   call('scene_apply', {
@@ -321,7 +471,7 @@ test('permanent deletion needs Trash, frees space and keeps files that other dat
     baseRevision: 1,
     requestId: 'large',
     operations: [
-      { op: 'create', id: 'page', kind: 'html', rect: [0, 0, 80, 60], html: '<b>é</b>'.repeat(200000) },
+      { op: 'create', id: 'page', kind: 'html', rect: [0, 0, 80, 60], html: noise },
       { op: 'create', id: 'image', kind: 'image', rect: [90, 0, 80, 60], assetId: own },
     ],
   })
@@ -336,7 +486,7 @@ test('permanent deletion needs Trash, frees space and keeps files that other dat
   const ownCrop = crop(projectId, image('crop'))
   const keptCrop = crop(other, image('kept crop'))
   const { size } = db.one('SELECT sum(octet_length(data)) size FROM revisions WHERE project=?', projectId)
-  assert(size > 1.8e6)
+  assert(size > 1.4e6)
   assert.equal(
     db.sizes()[projectId],
     size + ['own', 'shared', 'preferred', 'system'].reduce((n, k) => n + image(k).length, 0),
@@ -469,7 +619,7 @@ test('version 1 fixtures import offline, reopen and preserve their dependencies'
   service.store = ws.open()
   for (const projectId of projects) assert.equal(call('revision_list', { projectId }).items.length, 3)
   const current = service.store
-  current.db.exec('PRAGMA user_version=2')
+  current.db.exec('PRAGMA user_version=3')
   current.close()
   assert.throws(() => ws.open(), /newer Workmat/)
 })
