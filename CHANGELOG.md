@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- **Workmat links no longer open to a blank canvas.** A link to the project you already had open, or to your last project when Workmat was starting, could clear the canvas until you switched to another project and back. Selecting a waiting question in the menu bar had the same problem.
+
 ## 0.2.2
 
 - **Faster canvas loading and smoother panning.** Image frames now render directly instead of through offscreen captures, HTML tiles stream as binary WebP with async decoding and automatic cancellation when you pan away, and zooming keeps the previous resolution visible so frames no longer flash white.
