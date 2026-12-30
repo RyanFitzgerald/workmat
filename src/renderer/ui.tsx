@@ -351,7 +351,8 @@ function Home() {
   const open = (id: string) => {
     setLinkTarget(undefined)
     if (narrow()) collapse(true)
-    if (id !== key) resetReview()
+    // The event listener keeps the first render of this function, so `key` would be stale there.
+    if (id !== keyRef.current) resetReview()
     setArrive(true)
     select(undefined)
     pick(id)
