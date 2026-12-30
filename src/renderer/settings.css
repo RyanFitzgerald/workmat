@@ -726,6 +726,48 @@
   font-size: 13px;
   padding: 6px 9px;
 }
+.trash-list .purge {
+  color: var(--danger);
+}
+.settings-row .scope-select {
+  flex: none;
+  margin: 0;
+}
+.project-sizes li {
+  padding: 0;
+}
+.project-sizes .library-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding-right: 10px;
+}
+.project-sizes .library-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  gap: 16px;
+  padding: 12px 10px 12px 15px;
+  color: var(--fg);
+  font-size: inherit;
+  text-align: left;
+}
+.project-sizes data {
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.project-sizes .action-trigger {
+  position: static;
+  flex: none;
+  padding: 0;
+  color: var(--sub);
+  opacity: 1;
+}
+.project-sizes + .loadMore {
+  margin-top: 8px;
+}
 .client-options {
   display: flex;
   flex-wrap: wrap;

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { mkdirSync, readFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import {
   check,
   id,
@@ -288,6 +288,58 @@ export class Store {
     )
     this.run('DELETE FROM tags WHERE project=?', p.id)
     for (const tag of unique(tags)) this.run('INSERT INTO tags VALUES(?,?)', tag.toLowerCase(), p.id)
+  }
+  // Bytes of saved revisions and assets by project. Projects that share an asset each count it.
+  sizes(): Record<string, number> {
+    const rows = this.all(
+      `SELECT project,sum(n) size FROM (SELECT project,octet_length(data) n FROM revisions UNION ALL SELECT scope,size FROM assets) GROUP BY project`,
+    )
+    return Object.fromEntries(rows.map((r) => [r.project, r.size]))
+  }
+  // Removes a project in Trash for good. inUse reports files that the preferences still need.
+  purge(key: string, g: Grant, inUse: (digest: string) => boolean) {
+    const files = this.transaction(() => {
+      check(this.getProject(key).archived, 'Move this project to Trash first.', 'CONFLICT')
+      const own = this.all(
+        `SELECT id FROM assets WHERE scope=? UNION SELECT json_extract(data,'$.crop') FROM threads WHERE project=? AND json_extract(data,'$.crop') IS NOT NULL`,
+        key,
+        key,
+      )
+      for (const table of ['revisions', 'threads', 'questions', 'tags'])
+        this.run(`DELETE FROM ${table} WHERE project=?`, key)
+      this.run('DELETE FROM assets WHERE scope=?', key)
+      this.run('DELETE FROM projects WHERE id=?', key)
+      this.run(
+        'INSERT INTO events(kind,subject,actor,created) VALUES(?,?,?,?)',
+        'project_manage',
+        key,
+        g.label,
+        Date.now(),
+      )
+      // Files are stored once by digest. Keep each one that anything else in the library uses.
+      return own
+        .map((r) => r.id as string)
+        .filter(
+          (h) =>
+            !inUse(h) &&
+            !this.one(
+              `SELECT 1 FROM assets WHERE id=?1 UNION ALL SELECT 1 FROM plugins WHERE digest=?1 UNION ALL SELECT 1 FROM threads WHERE instr(data,?1) UNION ALL SELECT 1 FROM systems WHERE instr(data,?1) UNION ALL SELECT 1 FROM drafts WHERE instr(data,?1) LIMIT 1`,
+              h,
+            ),
+        )
+    })
+    this.scenes.clear()
+    this.sceneBytes = 0
+    // The project is already gone. A locked file or a full disk must not report a failed deletion.
+    try {
+      for (const h of files) rmSync(this.blobs.file(h), { force: true })
+      // ponytail: the first purge rewrites the whole database (5 s for 250 MB). Later ones only trim it.
+      if (this.one('PRAGMA auto_vacuum').auto_vacuum !== 2)
+        this.db.exec('PRAGMA auto_vacuum=INCREMENTAL; VACUUM')
+      this.db.exec('PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE)')
+    } catch (e) {
+      console.error('Workmat could not free all the space of a deleted project.', e)
+    }
   }
   create(data: any, g: Grant, initial: Scene = { items: [] }, key = randomUUID() as string) {
     const { name, tags } = metadata.parse({ name: data.name, tags: unique(data.tags || []) })

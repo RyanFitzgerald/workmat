@@ -498,6 +498,29 @@ async function local(action: string, a: any) {
       emit({ open: 'project', id })
       return id
     }
+    case 'sizes':
+      return db.sizes()
+    // Agents can move a project to Trash. Only this window can delete it for good.
+    case 'purge': {
+      const { id, name, revision } = db.getProject(a.id)
+      const { response } = await dialog.showMessageBox(win!, {
+        type: 'warning',
+        message: 'Permanently delete “' + name + '”?',
+        detail:
+          'This removes the project with its comments and all ' +
+          revision +
+          (revision === 1 ? ' revision' : ' revisions') +
+          '. You cannot undo it. To keep a copy, restore the project and export it first.',
+        buttons: ['Delete permanently', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+      })
+      if (response !== 0) return false
+      const settings = JSON.stringify(workspace.conf)
+      service.store.purge(id, owner, (digest) => settings.includes(digest))
+      service.changed?.('project_manage', id)
+      return true
+    }
     case 'latestBackup':
       return workspace.latestBackup(db)
     case 'backup':

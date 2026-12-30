@@ -170,6 +170,8 @@ The desktop **Move to Trash** and **Restore** actions use the same `archive` and
 
 Pass `{"archived":true}` to `project_list` or `system_list` to find items in Trash. Existing grants still apply. An archived system remains available by exact reference for rendering and export. Importing a project that references it keeps it in Trash. Publishing or importing the system directly restores the system.
 
+An agent cannot delete a project permanently. Only the user can, with **Delete permanently** in **Settings → Storage**. Project IDs in Trash can therefore stop working.
+
 ## First edit
 
 Call `project_manage` with `{"action":"create","name":"Studio","projectId":"studio","tags":["Brand"]}`. Read `scene_read` with `{"projectId":"studio"}`. For the fresh project, call `scene_apply` with

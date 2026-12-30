@@ -148,7 +148,7 @@ Review the requested access and select **View code** before you select **Turn on
 | Find a project | Press **⌘K** or **Ctrl+K**. Search by name or use `#tag`. |
 | Use a design system | Open **Design systems** in the sidebar. Review its README, CSS variables, fonts, assets, and [live components](docs/screenshots/starter-components.png). |
 | Present a deck | Open **Forma pitch deck** and select **Present**. Use the arrow keys to change slides. |
-| Set up your library | Open **Settings** to select the theme, change the storage folder, back up the database, or restore an item from Trash. |
+| Set up your library | Open **Settings** to select the theme, change the storage folder, back up the database, find the projects that use the most space, or restore an item from Trash. |
 
 ### Sample files
 

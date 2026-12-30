@@ -302,6 +302,67 @@ test('Trash survives a restart and keeps versions together across project and sy
   assert.equal(call('system_list').items.length, 2)
   assert.equal(call('scene_read', { projectId, revision: 2 }).system.version, '1.0.0')
 })
+test('permanent deletion needs Trash, frees space and keeps files that other data uses', (t) => {
+  const { create, call, db } = sandbox(t)
+  const image = (n) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><!--${n}--></svg>`)
+  const projectId = create('Old'),
+    other = create('Kept')
+  const put = (args, n) =>
+    call('asset_put', { ...args, name: n, base64: image(n).toString('base64') }).assetId
+  const own = put({ projectId }, 'own'),
+    shared = put({ projectId }, 'shared'),
+    preferred = put({ projectId }, 'preferred'),
+    inSystem = put({ projectId }, 'system')
+  put({ projectId: other }, 'shared')
+  const { example } = call('system_guide')
+  put({ systemId: example.manifest.id }, 'system')
+  call('scene_apply', {
+    projectId,
+    baseRevision: 1,
+    requestId: 'large',
+    operations: [
+      { op: 'create', id: 'page', kind: 'html', rect: [0, 0, 80, 60], html: '<b>é</b>'.repeat(200000) },
+      { op: 'create', id: 'image', kind: 'image', rect: [90, 0, 80, 60], assetId: own },
+    ],
+  })
+  const crop = (id, bytes) =>
+    call('comment_write', {
+      projectId: id,
+      action: 'add',
+      body: 'Look',
+      area: [1, 1, 5, 5],
+      requestId: id,
+    }) && db.writeThread(id, { ...db.threads(id)[0], crop: db.blobs.put(bytes) }).crop
+  const ownCrop = crop(projectId, image('crop'))
+  const keptCrop = crop(other, image('kept crop'))
+  const { size } = db.one('SELECT sum(octet_length(data)) size FROM revisions WHERE project=?', projectId)
+  assert(size > 1.8e6)
+  assert.equal(
+    db.sizes()[projectId],
+    size + ['own', 'shared', 'preferred', 'system'].reduce((n, k) => n + image(k).length, 0),
+  )
+  const pages = () => db.one('PRAGMA page_count').page_count
+  const before = pages(),
+    { sequence } = db
+  const purge = () => db.purge(projectId, owner, (h) => h === preferred)
+  assert.throws(purge, { code: 'CONFLICT' })
+  assert.equal(call('project_list').items.length, 2)
+  call('project_manage', { action: 'archive', projectId })
+  purge()
+  assert.throws(purge, { code: 'NOT_FOUND' })
+  assert.throws(() => call('scene_read', { projectId, revision: 2 }), { code: 'NOT_FOUND' })
+  assert.equal(call('project_list', { archived: true }).items.length, 0)
+  assert(!db.blobs.has(own) && !db.blobs.has(ownCrop))
+  for (const h of [shared, preferred, inSystem, keptCrop]) assert(db.blobs.has(h))
+  assert(pages() < before / 4)
+  assert(db.sequence > sequence)
+  assert.equal(db.sizes()[projectId], undefined)
+  // The next deletion only trims the file. The rest of the library stays intact.
+  call('project_manage', { action: 'archive', projectId: other })
+  db.purge(other, owner, () => false)
+  assert(!db.blobs.has(shared) && !db.blobs.has(keptCrop) && db.blobs.has(inSystem))
+  assert.equal(db.one('PRAGMA integrity_check').integrity_check, 'ok')
+})
 test('portable project includes only selected data and detects a damaged entry', (t) => {
   const { call, create } = sandbox(t),
     second = sandbox(t),

@@ -1024,6 +1024,7 @@ function Home() {
           projects={projects}
           systems={latest}
           entry={settingsEntry}
+          open={open}
           close={() => {
             if (narrow()) collapse(true)
             setSettingsEntry(undefined)

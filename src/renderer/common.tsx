@@ -195,6 +195,11 @@ export function elapsed(t: number) {
               ? Math.floor(m / 43200) + 'mo'
               : Math.floor(m / 525600) + 'y'
 }
+export function fileSize(bytes: number) {
+  const [n, unit] =
+    bytes < 1e6 ? [bytes / 1e3, ' KB'] : bytes < 1e9 ? [bytes / 1e6, ' MB'] : [bytes / 1e9, ' GB']
+  return n.toFixed(n < 10 && unit !== ' KB' ? 1 : 0) + unit
+}
 export type Prefs = {
   root: string
   version: string

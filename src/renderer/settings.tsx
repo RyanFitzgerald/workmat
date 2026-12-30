@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { all, call, Icon, listen, Wordmark, local, tell, type Prefs } from './common'
-import { changeTrash, latestSystems, type LibraryItem } from './library-actions'
+import { all, call, fileSize, Icon, listen, Wordmark, local, tell, type Prefs } from './common'
+import { changeTrash, latestSystems, LibraryActions, type LibraryItem } from './library-actions'
 import { AgentAccess, ConnectionForm } from './agent-access'
 import type { Project } from '../core/store'
 import type { Ref } from '../core/contract'
@@ -23,7 +23,13 @@ export type SettingsActions = {
   run: (task: () => Promise<void>) => Promise<void>
 }
 export type Library = { projects: Project[]; systems: (Ref & { name: string })[] }
-type Props = Library & { prefs: Prefs; update: (p: Prefs) => void; entry: SettingsEntry; close: () => void }
+type Props = Library & {
+  prefs: Prefs
+  update: (p: Prefs) => void
+  entry: SettingsEntry
+  open: (projectId: string) => void
+  close: () => void
+}
 
 function UpdateButton({ disabled }: { disabled: boolean }) {
   const [state, setState] = useState<UpdateState>()
@@ -77,7 +83,7 @@ function UpdateButton({ disabled }: { disabled: boolean }) {
   )
 }
 
-export function Settings({ prefs, update, projects, systems, entry, close }: Props) {
+export function Settings({ prefs, update, projects, systems, entry, open, close }: Props) {
   const [page, navigate] = useState(entry)
   const [busy, setBusy] = useState(false)
   const [error, fail] = useState('')
@@ -139,6 +145,7 @@ export function Settings({ prefs, update, projects, systems, entry, close }: Pro
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      if (document.querySelector('dialog[open]')) return
       event.preventDefault()
       if (!escRef.current.busy) escRef.current.back()
     }
@@ -200,7 +207,7 @@ export function Settings({ prefs, update, projects, systems, entry, close }: Pro
               : sections[active].title}
           </h1>
           {page === 'general' && <General {...actions} />}
-          {page === 'storage' && <Storage {...actions} />}
+          {page === 'storage' && <Storage {...actions} projects={projects} open={open} />}
           {page === 'agents' && (
             <AgentAccess
               {...actions}
@@ -333,8 +340,25 @@ function General({ prefs, set, run, busy }: SettingsActions) {
   )
 }
 
-function Storage({ prefs, set, run, busy }: SettingsActions) {
+function Storage({
+  prefs,
+  set,
+  run,
+  busy,
+  projects,
+  open,
+}: SettingsActions & Pick<Props, 'projects' | 'open'>) {
   const [latest, save] = useState<number>()
+  const [sizes, measure] = useState<Record<string, number>>({})
+  useEffect(() => {
+    let active = true
+    void local('sizes').then((next) => {
+      if (active) measure(next)
+    })
+    return () => {
+      active = false
+    }
+  }, [prefs.root, projects])
   useEffect(() => {
     let active = true
     local('latestBackup').then((time) => {
@@ -358,6 +382,8 @@ function Storage({ prefs, set, run, busy }: SettingsActions) {
         </div>
         <p>When you move the library, Workmat keeps the original copy.</p>
       </section>
+      <ProjectSizes projects={projects} sizes={sizes} open={open} />
+      <Trash key={prefs.root} busy={busy} run={run} sizes={sizes} />
       <section className="preference-section">
         <div className="settings-row">
           <div>
@@ -389,12 +415,78 @@ function Storage({ prefs, set, run, busy }: SettingsActions) {
         </div>
         <p>For a full backup, quit Workmat and copy the entire library, including the asset files.</p>
       </section>
-      <Trash key={prefs.root} busy={busy} run={run} />
     </>
   )
 }
 
-function Trash({ busy, run }: Pick<SettingsActions, 'busy' | 'run'>) {
+function ProjectSizes({
+  projects,
+  sizes,
+  open,
+}: Pick<Props, 'projects' | 'open'> & { sizes: Record<string, number> }) {
+  const [oldest, sortOldest] = useState(false)
+  const [expanded, expand] = useState(false)
+  if (!projects.length) return null
+  const size = (p: Project) => sizes[p.id] || 0
+  const sorted = [...projects].sort((a, b) => (oldest ? a.updated - b.updated : size(b) - size(a)))
+  const count = projects.length === 1 ? '1 project uses ' : projects.length + ' projects use '
+  return (
+    <section className="preference-section">
+      <div className="settings-row">
+        <div>
+          <h2>Projects</h2>
+          <p>
+            {count + fileSize(projects.reduce((sum, p) => sum + size(p), 0))}, including saved revisions.
+            Select a project to open it.
+          </p>
+        </div>
+        <div className="scope-select">
+          <select
+            aria-label="Sort projects"
+            value={oldest ? 'oldest' : 'largest'}
+            onChange={(e) => sortOldest(e.target.value === 'oldest')}
+          >
+            <option value="largest">Largest first</option>
+            <option value="oldest">Oldest change first</option>
+          </select>
+          <Icon name="caret-down" />
+        </div>
+      </div>
+      <ul className="trash-list project-sizes">
+        {sorted.slice(0, expanded ? undefined : 8).map((p) => (
+          <li key={p.id}>
+            <LibraryActions item={p}>
+              <button type="button" onClick={() => open(p.id)}>
+                <span>
+                  {p.name}
+                  <small>
+                    {'Changed ' +
+                      new Date(p.updated).toLocaleDateString(undefined, { dateStyle: 'medium' }) +
+                      ' · ' +
+                      p.revision +
+                      (p.revision === 1 ? ' revision' : ' revisions')}
+                  </small>
+                </span>
+                <data value={size(p)}>{fileSize(size(p))}</data>
+              </button>
+            </LibraryActions>
+          </li>
+        ))}
+      </ul>
+      {!expanded && projects.length > 8 && (
+        <button type="button" className="loadMore" onClick={() => expand(true)}>
+          Show all {projects.length} projects
+        </button>
+      )}
+    </section>
+  )
+}
+
+function Trash({
+  busy,
+  run,
+  sizes,
+}: Pick<SettingsActions, 'busy' | 'run'> & { sizes: Record<string, number> }) {
   const [entries, setEntries] = useState<LibraryItem[]>()
   useEffect(() => {
     let active = true
@@ -421,7 +513,10 @@ function Trash({ busy, run }: Pick<SettingsActions, 'busy' | 'run'>) {
       {entries &&
         (entries.length ? (
           <>
-            <p>Restore a project or design system with all its saved versions.</p>
+            <p>
+              Projects in Trash still use disk space. Restore an item with all its saved versions, or
+              permanently delete a project to free its space.
+            </p>
             <ul className="trash-list">
               {entries.map((entry) => {
                 const kind = 'revision' in entry ? 'Project' : 'Design system'
@@ -429,7 +524,11 @@ function Trash({ busy, run }: Pick<SettingsActions, 'busy' | 'run'>) {
                   <li key={kind + entry.id}>
                     <span>
                       {entry.name}
-                      <small>{kind}</small>
+                      <small>
+                        {kind === 'Project' && sizes[entry.id]
+                          ? kind + ' · ' + fileSize(sizes[entry.id])
+                          : kind}
+                      </small>
                     </span>
                     <button
                       disabled={busy}
@@ -443,6 +542,21 @@ function Trash({ busy, run }: Pick<SettingsActions, 'busy' | 'run'>) {
                     >
                       Restore
                     </button>
+                    {kind === 'Project' && (
+                      <button
+                        className="purge"
+                        disabled={busy}
+                        aria-label={'Permanently delete ' + entry.name}
+                        onClick={() =>
+                          run(async () => {
+                            if (await local('purge', { id: entry.id }))
+                              tell('Permanently deleted “' + entry.name + '”.')
+                          })
+                        }
+                      >
+                        Delete permanently
+                      </button>
+                    )}
                   </li>
                 )
               })}
