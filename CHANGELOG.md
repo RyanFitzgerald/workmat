@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.5
+
+- **Connect Antigravity directly from Agent access.** Select **Antigravity** in **Settings → Agent access → New connection** to add Workmat to `~/.gemini/config/mcp_config.json` with protected key storage, key rotation and revocation. Antigravity also reads the Workmat skill installed under **Codex and other agents**.
+
 ## 0.2.4
 
 - **Your library takes much less space.** Workmat now compresses every saved revision. In our test, a 248 MB database became 10 MB. Nothing is removed, and you and your agents still get the full HTML of every revision.
