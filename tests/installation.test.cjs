@@ -212,6 +212,32 @@ test('failed preference writes restore the previous client configuration', async
   assert.equal(ws.conf.clients.length, 0)
 })
 
+test('antigravity registration writes mcp_config.json, preserves other servers, rotates and revokes', async (t) => {
+  const { ws, rt, vault } = fixture(t)
+  const file = configPaths(rt).antigravity
+  assert.equal(file, join(rt.home, '.gemini', 'config', 'mcp_config.json'))
+  mkdirSync(join(rt.home, '.gemini', 'config'), { recursive: true })
+  writeFileSync(file, JSON.stringify({ mcpServers: { other: { url: 'https://example.com/mcp' } } }, null, 2))
+  const created = await issue(ws, rt, vault, { ...owner, kind: 'antigravity' })
+  assert.equal(created.client, 'Antigravity')
+  const added = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual(added.mcpServers.other, { url: 'https://example.com/mcp' })
+  assert.equal(added.mcpServers.workmat.command, launcherPath(ws, rt))
+  assert.deepEqual(added.mcpServers.workmat.args, ['mcp', '--stdio'])
+  assert(!('type' in added.mcpServers.workmat))
+  const firstRef = added.mcpServers.workmat.env.WORKMAT_CONNECTION
+  assert(firstRef)
+  const id = ws.conf.clients[0].id
+  await issue(ws, rt, vault, null, id)
+  const rotated = JSON.parse(readFileSync(file, 'utf8'))
+  assert.notEqual(rotated.mcpServers.workmat.env.WORKMAT_CONNECTION, firstRef)
+  assert.deepEqual(rotated.mcpServers.other, { url: 'https://example.com/mcp' })
+  assert.equal(revoke(ws, rt, id), undefined)
+  const removed = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal(removed.mcpServers.workmat, undefined)
+  assert.deepEqual(removed.mcpServers.other, { url: 'https://example.com/mcp' })
+})
+
 test('a replacement HOME is rejected before the OS key store is contacted', (t) => {
   const { root, rt } = fixture(t)
   assert.throws(() => checkKeychainHome(rt.home, root), /different home/)

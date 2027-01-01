@@ -21,6 +21,7 @@ export function configPaths(rt: Runtime): Record<ClientId, string> {
     codex: join(folder(env.CODEX_HOME, '.codex'), 'config.toml'),
     cursor: join(rt.home, '.cursor', 'mcp.json'),
     vscode: join(rt.appData, 'Code', 'User', 'mcp.json'),
+    antigravity: join(rt.home, '.gemini', 'config', 'mcp_config.json'),
   }
 }
 

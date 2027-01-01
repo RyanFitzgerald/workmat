@@ -100,7 +100,7 @@ async function run() {
     await heading('Agent access')
     const settings = await local('prefs')
     assert.equal(settings.clients.length, 1)
-    for (const kind of ['vscode', 'cursor', 'claude']) {
+    for (const kind of ['vscode', 'cursor', 'claude', 'antigravity']) {
       if (kind !== 'vscode')
         await local('grant', { kind, label: kind, rights: ['read'], projects: null, systems: [] })
       const client = (await local('prefs')).clients.find((c) => c.connection.kind === kind)
@@ -113,7 +113,7 @@ async function run() {
       assert(!JSON.parse(readFileSync(client.connection.path, 'utf8'))[group].workmat)
     }
     console.log(
-      'All four generated client entries, vault interface, command launch, rotation and revocation passed',
+      'All five generated client entries, vault interface, command launch, rotation and revocation passed',
     )
   } finally {
     await Promise.allSettled(clients.map((c) => c.close()))

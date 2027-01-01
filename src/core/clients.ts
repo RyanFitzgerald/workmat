@@ -3,6 +3,7 @@ export const clients = {
   codex: 'Codex',
   cursor: 'Cursor',
   vscode: 'VS Code',
+  antigravity: 'Antigravity',
 } as const
 export type ClientId = keyof typeof clients
 export type ConnectionMode = ClientId | 'manual' | 'token'

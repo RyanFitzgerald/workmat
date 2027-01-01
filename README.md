@@ -92,7 +92,7 @@ Select **Load example projects** and open **Roam website**. You can do this with
 
 ## Connect an agent
 
-1. Open **Settings → Agent access → New connection**. Choose Claude Code, Codex, Cursor, or VS Code. For another MCP client, use [manual setup](docs/MCP.md#manual-setup).
+1. Open **Settings → Agent access → New connection**. Choose Claude Code, Codex, Cursor, VS Code, or Antigravity. For another MCP client, use [manual setup](docs/MCP.md#manual-setup).
 2. Check the destination and permissions. For the task below, allow **View projects**, **Edit projects**, and **Review comments and ask questions** for **All projects**. Allow **Read systems** for the Workmat design system.
 3. Select **Connect**. In **Agent access → Workmat skill**, select **Install** beside your agent if you want the included instructions. This step is optional.
 4. Restart the client. Approve the server in the client if it asks. Ask the agent to try this task.

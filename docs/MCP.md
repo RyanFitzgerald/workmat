@@ -10,6 +10,7 @@ Open **Settings → Agent access → New connection**. Choose a client, check th
 | Codex | `~/.codex/config.toml` | `[mcp_servers.workmat]` |
 | Cursor | `~/.cursor/mcp.json` | `mcpServers.workmat` |
 | VS Code | `~/Library/Application Support/Code/User/mcp.json` or `%APPDATA%\Code\User\mcp.json` | `servers.workmat` |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `mcpServers.workmat` |
 
 Workmat honors absolute `CODEX_HOME` and `CLAUDE_CONFIG_DIR` values in its environment. Use manual setup for alternate editor profiles. Workmat checks that the update preserves other settings. It stops if the file has invalid syntax or the server name is in use. If you already have a manual entry, remove it in the client before you use automatic setup. Revoke the previous key when you stop using it.
 
